@@ -313,11 +313,12 @@ class OrganizeGUI(tk.Tk):
 
         list_header = ttk.Frame(left_frame)
         list_header.pack(fill=tk.X, pady=(0, 6))
-        self.rule_count_var = tk.StringVar(value="규칙 (0)")
+        self.rule_count_var = tk.StringVar(value=tr(self.lang, "rules_count", n=0))
         ttk.Label(list_header, textvariable=self.rule_count_var, style="Title.TLabel").pack(
             side=tk.LEFT
         )
-        ttk.Button(list_header, text="+ 새 규칙", command=self._add_rule).pack(side=tk.RIGHT)
+        self.btn_new_rule = ttk.Button(list_header, text=tr(self.lang, "btn_new_rule"), command=self._add_rule)
+        self.btn_new_rule.pack(side=tk.RIGHT)
 
         list_wrap = ttk.Frame(left_frame)
         list_wrap.pack(fill=tk.BOTH, expand=True)
@@ -338,23 +339,20 @@ class OrganizeGUI(tk.Tk):
 
         list_btns = ttk.Frame(left_frame, padding=(0, 6, 0, 0))
         list_btns.pack(fill=tk.X)
-        ttk.Button(list_btns, text="ON/OFF", width=7, command=self._toggle_enabled).pack(
-            side=tk.LEFT, padx=2
-        )
+        self.btn_on_off = ttk.Button(list_btns, text=tr(self.lang, "btn_on_off"), width=7, command=self._toggle_enabled)
+        self.btn_on_off.pack(side=tk.LEFT, padx=2)
         ttk.Button(list_btns, text="▲", width=3, command=lambda: self._move_rule(-1)).pack(
             side=tk.LEFT, padx=2
         )
         ttk.Button(list_btns, text="▼", width=3, command=lambda: self._move_rule(1)).pack(
             side=tk.LEFT, padx=2
         )
-        ttk.Button(list_btns, text="복제", width=5, command=self._duplicate_rule).pack(
-            side=tk.LEFT, padx=2
-        )
-        ttk.Button(list_btns, text="삭제", width=5, command=self._delete_rule).pack(
-            side=tk.RIGHT, padx=2
-        )
+        self.btn_duplicate = ttk.Button(list_btns, text=tr(self.lang, "btn_duplicate"), width=5, command=self._duplicate_rule)
+        self.btn_duplicate.pack(side=tk.LEFT, padx=2)
+        self.btn_delete = ttk.Button(list_btns, text=tr(self.lang, "btn_delete"), width=5, command=self._delete_rule)
+        self.btn_delete.pack(side=tk.RIGHT, padx=2)
 
-        # Right pane: Notebook (Form Editor / Full YAML / Korean Manual)
+        # Right pane: Notebook (Form Editor / Full YAML / Manual)
         right_frame = ttk.Frame(h_pane)
         h_pane.add(right_frame, weight=3)
 
@@ -365,9 +363,9 @@ class OrganizeGUI(tk.Tk):
         self.tab_form = ttk.Frame(self.notebook, padding=10)
         self.tab_raw = ttk.Frame(self.notebook, padding=10)
         self.tab_manual = ttk.Frame(self.notebook, padding=10)
-        self.notebook.add(self.tab_form, text="규칙 편집기")
-        self.notebook.add(self.tab_raw, text="전체 YAML")
-        self.notebook.add(self.tab_manual, text="사용 매뉴얼")
+        self.notebook.add(self.tab_form, text=tr(self.lang, "tab_form"))
+        self.notebook.add(self.tab_raw, text=tr(self.lang, "tab_raw"))
+        self.notebook.add(self.tab_manual, text=tr(self.lang, "tab_manual"))
 
         self._build_form_tab()
         self._build_raw_tab()
@@ -379,13 +377,12 @@ class OrganizeGUI(tk.Tk):
 
         console_bar = ttk.Frame(console_frame)
         console_bar.pack(fill=tk.X, pady=(0, 4))
-        self.console_title_var = tk.StringVar(value="실행 출력 콘솔")
+        self.console_title_var = tk.StringVar(value=tr(self.lang, "console_title"))
         ttk.Label(console_bar, textvariable=self.console_title_var, style="Section.TLabel").pack(
             side=tk.LEFT
         )
-        ttk.Button(console_bar, text="출력 지우기", command=self._clear_console).pack(
-            side=tk.RIGHT
-        )
+        self.btn_clear_console = ttk.Button(console_bar, text=tr(self.lang, "btn_clear_console"), command=self._clear_console)
+        self.btn_clear_console.pack(side=tk.RIGHT)
 
         self.console_text = scrolledtext.ScrolledText(
             console_frame,
@@ -407,18 +404,20 @@ class OrganizeGUI(tk.Tk):
 
         self.var_enabled = tk.BooleanVar(value=True)
         self.var_subfolders = tk.BooleanVar(value=False)
-        ttk.Checkbutton(
+        self.chk_enabled_btn = ttk.Checkbutton(
             row_flags,
-            text="규칙 활성화 (enabled)",
+            text=tr(self.lang, "chk_enabled"),
             variable=self.var_enabled,
             command=self._sync_form_to_state,
-        ).pack(side=tk.LEFT, padx=(0, 16))
-        ttk.Checkbutton(
+        )
+        self.chk_enabled_btn.pack(side=tk.LEFT, padx=(0, 16))
+        self.chk_subfolders_btn = ttk.Checkbutton(
             row_flags,
-            text="하위 폴더 포함 (subfolders)",
+            text=tr(self.lang, "chk_subfolders"),
             variable=self.var_subfolders,
             command=self._sync_form_to_state,
-        ).pack(side=tk.LEFT)
+        )
+        self.chk_subfolders_btn.pack(side=tk.LEFT)
 
         # Row 2: name, tags, targets, filter_mode
         meta_grid = ttk.Frame(self.tab_form)
@@ -426,20 +425,23 @@ class OrganizeGUI(tk.Tk):
         meta_grid.columnconfigure(1, weight=2)
         meta_grid.columnconfigure(3, weight=1)
 
-        ttk.Label(meta_grid, text="규칙 이름:").grid(row=0, column=0, sticky=tk.W, padx=(0, 6), pady=3)
+        self.lbl_rule_name = ttk.Label(meta_grid, text=tr(self.lang, "lbl_rule_name"))
+        self.lbl_rule_name.grid(row=0, column=0, sticky=tk.W, padx=(0, 6), pady=3)
         self.var_name = tk.StringVar()
         ent_name = ttk.Entry(meta_grid, textvariable=self.var_name)
         ent_name.grid(row=0, column=1, sticky=tk.EW, padx=(0, 14), pady=3)
         ent_name.bind("<FocusOut>", lambda _e: self._sync_form_to_state())
         ent_name.bind("<Return>", lambda _e: self._sync_form_to_state())
 
-        ttk.Label(meta_grid, text="태그 (쉼표 구분):").grid(row=0, column=2, sticky=tk.W, padx=(0, 6), pady=3)
+        self.lbl_tags = ttk.Label(meta_grid, text=tr(self.lang, "lbl_tags"))
+        self.lbl_tags.grid(row=0, column=2, sticky=tk.W, padx=(0, 6), pady=3)
         self.var_tags = tk.StringVar()
         ent_tags = ttk.Entry(meta_grid, textvariable=self.var_tags)
         ent_tags.grid(row=0, column=3, sticky=tk.EW, pady=3)
         ent_tags.bind("<FocusOut>", lambda _e: self._sync_form_to_state())
 
-        ttk.Label(meta_grid, text="대상 타입:").grid(row=1, column=0, sticky=tk.W, padx=(0, 6), pady=3)
+        self.lbl_targets = ttk.Label(meta_grid, text=tr(self.lang, "lbl_targets"))
+        self.lbl_targets.grid(row=1, column=0, sticky=tk.W, padx=(0, 6), pady=3)
         self.var_targets = tk.StringVar(value="files")
         cb_targets = ttk.Combobox(
             meta_grid, textvariable=self.var_targets, values=("files", "dirs"), state="readonly", width=12
@@ -447,7 +449,8 @@ class OrganizeGUI(tk.Tk):
         cb_targets.grid(row=1, column=1, sticky=tk.W, pady=3)
         cb_targets.bind("<<ComboboxSelected>>", lambda _e: self._sync_form_to_state())
 
-        ttk.Label(meta_grid, text="필터 모드:").grid(row=1, column=2, sticky=tk.W, padx=(0, 6), pady=3)
+        self.lbl_filter_mode = ttk.Label(meta_grid, text=tr(self.lang, "lbl_filter_mode"))
+        self.lbl_filter_mode.grid(row=1, column=2, sticky=tk.W, padx=(0, 6), pady=3)
         self.var_filter_mode = tk.StringVar(value="all")
         cb_fmode = ttk.Combobox(
             meta_grid,
@@ -462,12 +465,10 @@ class OrganizeGUI(tk.Tk):
         # Row 3: locations + browse folder button
         loc_header = ttk.Frame(self.tab_form)
         loc_header.pack(fill=tk.X, pady=(4, 2))
-        ttk.Label(loc_header, text="감시 폴더 (locations, 한 줄에 하나)", style="Section.TLabel").pack(
-            side=tk.LEFT
-        )
-        ttk.Button(loc_header, text="+ 폴더 선택...", command=self._browse_add_folder).pack(
-            side=tk.RIGHT
-        )
+        self.lbl_locations = ttk.Label(loc_header, text=tr(self.lang, "lbl_locations"), style="Section.TLabel")
+        self.lbl_locations.pack(side=tk.LEFT)
+        self.btn_add_folder = ttk.Button(loc_header, text=tr(self.lang, "btn_add_folder"), command=self._browse_add_folder)
+        self.btn_add_folder.pack(side=tk.RIGHT)
 
         self.txt_locations = scrolledtext.ScrolledText(self.tab_form, height=3, font=("Menlo", 11))
         self.txt_locations.pack(fill=tk.X, pady=(0, 8))
@@ -480,7 +481,8 @@ class OrganizeGUI(tk.Tk):
         # Filters box
         f_frame = ttk.Frame(fa_pane, padding=(0, 0, 6, 0))
         fa_pane.add(f_frame, weight=1)
-        ttk.Label(f_frame, text="필터 (filters YAML)", style="Section.TLabel").pack(anchor=tk.W)
+        self.lbl_filters = ttk.Label(f_frame, text=tr(self.lang, "lbl_filters"), style="Section.TLabel")
+        self.lbl_filters.pack(anchor=tk.W)
         f_preset_bar = ttk.Frame(f_frame)
         f_preset_bar.pack(fill=tk.X, pady=(3, 4))
         for name, _desc, sample in COMMON_FILTERS[:5]:
@@ -497,7 +499,8 @@ class OrganizeGUI(tk.Tk):
         # Actions box
         a_frame = ttk.Frame(fa_pane, padding=(6, 0, 0, 0))
         fa_pane.add(a_frame, weight=1)
-        ttk.Label(a_frame, text="액션 (actions YAML)", style="Section.TLabel").pack(anchor=tk.W)
+        self.lbl_actions = ttk.Label(a_frame, text=tr(self.lang, "lbl_actions"), style="Section.TLabel")
+        self.lbl_actions.pack(anchor=tk.W)
         a_preset_bar = ttk.Frame(a_frame)
         a_preset_bar.pack(fill=tk.X, pady=(3, 4))
         for name, _desc, sample in COMMON_ACTIONS[:5]:
@@ -514,10 +517,10 @@ class OrganizeGUI(tk.Tk):
     def _build_raw_tab(self) -> None:
         raw_bar = ttk.Frame(self.tab_raw)
         raw_bar.pack(fill=tk.X, pady=(0, 6))
-        ttk.Label(raw_bar, text="config.yaml 전체 원문", style="Section.TLabel").pack(side=tk.LEFT)
-        ttk.Button(raw_bar, text="YAML 변경사항 반영", command=self._apply_raw_yaml).pack(
-            side=tk.RIGHT
-        )
+        self.lbl_raw_yaml = ttk.Label(raw_bar, text=tr(self.lang, "lbl_raw_yaml"), style="Section.TLabel")
+        self.lbl_raw_yaml.pack(side=tk.LEFT)
+        self.btn_apply_raw = ttk.Button(raw_bar, text=tr(self.lang, "btn_apply_raw"), command=self._apply_raw_yaml)
+        self.btn_apply_raw.pack(side=tk.RIGHT)
 
         self.txt_raw = scrolledtext.ScrolledText(self.tab_raw, font=("Menlo", 11))
         self.txt_raw.pack(fill=tk.BOTH, expand=True)
@@ -568,7 +571,7 @@ class OrganizeGUI(tk.Tk):
             if not enabled:
                 self.rule_listbox.itemconfig(idx, foreground="#888888")
 
-        self.rule_count_var.set(f"규칙 ({len(self.rules)})")
+        self.rule_count_var.set(tr(self.lang, "rules_count", n=len(self.rules)))
         if self.selected_index is not None and 0 <= self.selected_index < len(self.rules):
             self.rule_listbox.selection_clear(0, tk.END)
             self.rule_listbox.selection_set(self.selected_index)
@@ -990,7 +993,7 @@ class OrganizeGUI(tk.Tk):
 
     def _open_llm_settings_dialog(self) -> None:
         dlg = tk.Toplevel(self)
-        dlg.title("LLM 프로바이더 및 엔드포인트 설정")
+        dlg.title(tr(self.lang, "llm_title"))
         dlg.geometry("540x330")
         dlg.resizable(False, False)
         dlg.transient(self)
@@ -1013,7 +1016,7 @@ class OrganizeGUI(tk.Tk):
         var_show_key = tk.BooleanVar(value=False)
         var_hint = tk.StringVar()
 
-        ttk.Label(frm, text="프로바이더:").grid(row=0, column=0, sticky=tk.W, pady=5, padx=(0, 8))
+        ttk.Label(frm, text=tr(self.lang, "llm_provider")).grid(row=0, column=0, sticky=tk.W, pady=5, padx=(0, 8))
         cb_prov = ttk.Combobox(
             frm,
             textvariable=var_prov_label,
@@ -1022,7 +1025,7 @@ class OrganizeGUI(tk.Tk):
         )
         cb_prov.grid(row=0, column=1, sticky=tk.EW, pady=5)
 
-        ttk.Label(frm, text="모델 (선택/직접 입력):").grid(row=1, column=0, sticky=tk.W, pady=5, padx=(0, 8))
+        ttk.Label(frm, text=tr(self.lang, "llm_model")).grid(row=1, column=0, sticky=tk.W, pady=5, padx=(0, 8))
         cb_model = ttk.Combobox(
             frm,
             textvariable=var_model,
@@ -1031,10 +1034,10 @@ class OrganizeGUI(tk.Tk):
         )
         cb_model.grid(row=1, column=1, sticky=tk.EW, pady=5)
 
-        ttk.Label(frm, text="엔드포인트 (Base URL):").grid(row=2, column=0, sticky=tk.W, pady=5, padx=(0, 8))
+        ttk.Label(frm, text=tr(self.lang, "llm_endpoint")).grid(row=2, column=0, sticky=tk.W, pady=5, padx=(0, 8))
         ttk.Entry(frm, textvariable=var_base).grid(row=2, column=1, sticky=tk.EW, pady=5)
 
-        ttk.Label(frm, text="API Key:").grid(row=3, column=0, sticky=tk.W, pady=5, padx=(0, 8))
+        ttk.Label(frm, text=tr(self.lang, "llm_api_key")).grid(row=3, column=0, sticky=tk.W, pady=5, padx=(0, 8))
         key_row = ttk.Frame(frm)
         key_row.grid(row=3, column=1, sticky=tk.EW, pady=5)
         ent_key = ttk.Entry(key_row, textvariable=var_key, show="*")
@@ -1043,7 +1046,7 @@ class OrganizeGUI(tk.Tk):
         def toggle_key_visibility() -> None:
             ent_key.configure(show="" if var_show_key.get() else "*")
 
-        ttk.Checkbutton(key_row, text="표시", variable=var_show_key, command=toggle_key_visibility).pack(
+        ttk.Checkbutton(key_row, text=tr(self.lang, "llm_show"), variable=var_show_key, command=toggle_key_visibility).pack(
             side=tk.LEFT, padx=(6, 0)
         )
 
@@ -1051,13 +1054,13 @@ class OrganizeGUI(tk.Tk):
             meta = PROVIDER_CATALOG[prov_key]
             env_name = meta["env_var"]
             if not meta["requires_key"]:
-                key_note = "로컬/커스텀 서버는 API 키 없이도 동작합니다."
+                key_note = "No API key required for local/custom servers." if self.lang == "en" else ("ローカル/カスタムサーバーは API キー不要です。" if self.lang == "ja" else "로컬/커스텀 서버는 API 키 없이도 동작합니다.")
             else:
-                key_note = f"키를 비워 두면 환경변수 {env_name}를 자동으로 사용합니다."
+                key_note = f"Falls back to {env_name}." if self.lang == "en" else (f"空欄時は環境変数 {env_name} を使用します。" if self.lang == "ja" else f"키를 비워 두면 환경변수 {env_name}를 자동으로 사용합니다.")
             var_hint.set(
-                f"※ 설정은 ~/.config/otui/settings.json (권한 600)에 로컬 저장됩니다.\n"
-                f"   {key_note}\n"
-                f"   기본 엔드포인트: {meta['default_base_url']}"
+                f"~/.config/otui/settings.json (chmod 600)\n"
+                f"{key_note}\n"
+                f"Default: {meta['default_base_url']}"
             )
 
         def on_prov_change(_e: Any = None) -> None:
@@ -1097,17 +1100,17 @@ class OrganizeGUI(tk.Tk):
             )
             save_llm_settings(self.llm_settings)
             self._update_llm_button_label()
-            self.var_nl_mode.set("LLM 생성 (하네스)")
+            self.var_nl_mode.set(tr(self.lang, "nl_mode_llm"))
             self._write_console(
-                f"LLM 설정 저장됨: {self.llm_settings.provider} / {self.llm_settings.resolved_model()}\n"
-                f"엔드포인트: {self.llm_settings.resolved_base_url()}",
-                title="LLM 설정 완료",
+                f"{self.llm_settings.provider} / {self.llm_settings.resolved_model()}\n"
+                f"{self.llm_settings.resolved_base_url()}",
+                title=tr(self.lang, "llm_title"),
             )
             dlg.destroy()
 
-        ttk.Button(btns, text="기본 URL 복원", command=on_reset_url).pack(side=tk.LEFT, padx=(0, 6))
-        ttk.Button(btns, text="취소", command=dlg.destroy).pack(side=tk.LEFT, padx=(0, 6))
-        ttk.Button(btns, text="저장", command=on_save).pack(side=tk.LEFT)
+        ttk.Button(btns, text=tr(self.lang, "llm_reset_url"), command=on_reset_url).pack(side=tk.LEFT, padx=(0, 6))
+        ttk.Button(btns, text=tr(self.lang, "btn_cancel"), command=dlg.destroy).pack(side=tk.LEFT, padx=(0, 6))
+        ttk.Button(btns, text=tr(self.lang, "btn_save_plain"), command=on_save).pack(side=tk.LEFT)
 
     def _refresh_schedule_button(self) -> None:
         active = is_launchd_loaded()
@@ -1138,6 +1141,23 @@ class OrganizeGUI(tk.Tk):
             self.ent_nl.delete(0, tk.END)
             self.ent_nl.insert(0, tr(self.lang, "nl_placeholder"))
 
+        self.btn_new_rule.configure(text=tr(self.lang, "btn_new_rule"))
+        self.btn_on_off.configure(text=tr(self.lang, "btn_on_off"))
+        self.btn_duplicate.configure(text=tr(self.lang, "btn_duplicate"))
+        self.btn_delete.configure(text=tr(self.lang, "btn_delete"))
+        self.btn_clear_console.configure(text=tr(self.lang, "btn_clear_console"))
+        self.chk_enabled_btn.configure(text=tr(self.lang, "chk_enabled"))
+        self.chk_subfolders_btn.configure(text=tr(self.lang, "chk_subfolders"))
+        self.lbl_rule_name.configure(text=tr(self.lang, "lbl_rule_name"))
+        self.lbl_tags.configure(text=tr(self.lang, "lbl_tags"))
+        self.lbl_targets.configure(text=tr(self.lang, "lbl_targets"))
+        self.lbl_filter_mode.configure(text=tr(self.lang, "lbl_filter_mode"))
+        self.lbl_locations.configure(text=tr(self.lang, "lbl_locations"))
+        self.btn_add_folder.configure(text=tr(self.lang, "btn_add_folder"))
+        self.lbl_filters.configure(text=tr(self.lang, "lbl_filters"))
+        self.lbl_actions.configure(text=tr(self.lang, "lbl_actions"))
+        self.lbl_raw_yaml.configure(text=tr(self.lang, "lbl_raw_yaml"))
+        self.btn_apply_raw.configure(text=tr(self.lang, "btn_apply_raw"))
         self.notebook.tab(0, text=tr(self.lang, "tab_form"))
         self.notebook.tab(1, text=tr(self.lang, "tab_raw"))
         self.notebook.tab(2, text=tr(self.lang, "tab_manual"))
@@ -1227,8 +1247,8 @@ class OrganizeGUI(tk.Tk):
         loaded = is_launchd_loaded()
 
         dlg = tk.Toplevel(self)
-        dlg.title("자동 실행 스케줄 (macOS launchd)")
-        dlg.geometry("520x420")
+        dlg.title(tr(self.lang, "sched_title"))
+        dlg.geometry("540x430")
         dlg.resizable(False, False)
         dlg.transient(self)
         dlg.grab_set()
@@ -1237,7 +1257,7 @@ class OrganizeGUI(tk.Tk):
         frm.pack(fill=tk.BOTH, expand=True)
         frm.columnconfigure(1, weight=1)
 
-        status_text = "상태: 활성 (launchd 등록됨 — 앱을 꺼도 백그라운드 실행)" if loaded else "상태: 비활성"
+        status_text = tr(self.lang, "sched_status_on" if loaded else "sched_status_off")
         ttk.Label(frm, text=status_text, style="Section.TLabel").grid(
             row=0, column=0, columnspan=2, sticky=tk.W, pady=(0, 10)
         )
@@ -1251,37 +1271,37 @@ class OrganizeGUI(tk.Tk):
         var_weekday = tk.StringVar(value=cur_wd_label)
         var_run_at_load = tk.BooleanVar(value=current.run_at_load)
 
-        mode_frame = ttk.LabelFrame(frm, text="실행 방식", padding=8)
+        mode_frame = ttk.LabelFrame(frm, text=tr(self.lang, "sched_mode_frame"), padding=8)
         mode_frame.grid(row=1, column=0, columnspan=2, sticky=tk.EW, pady=(0, 10))
-        for val, text in (
-            ("interval", "주기 실행 (N분마다)"),
-            ("daily", "매일 정해진 시각"),
-            ("weekly", "매주 정해진 요일·시각"),
-            ("watch", "폴더 변경 감지 (WatchPaths — 파일 추가 시 즉시 실행)"),
+        for val, key in (
+            ("interval", "sched_mode_interval"),
+            ("daily", "sched_mode_daily"),
+            ("weekly", "sched_mode_weekly"),
+            ("watch", "sched_mode_watch"),
         ):
-            ttk.Radiobutton(mode_frame, text=text, value=val, variable=var_mode).pack(anchor=tk.W, pady=2)
+            ttk.Radiobutton(mode_frame, text=tr(self.lang, key), value=val, variable=var_mode).pack(anchor=tk.W, pady=2)
 
         opt_frame = ttk.Frame(frm)
         opt_frame.grid(row=2, column=0, columnspan=2, sticky=tk.EW, pady=(0, 8))
 
-        ttk.Label(opt_frame, text="간격(분):").grid(row=0, column=0, sticky=tk.W, padx=(0, 4), pady=3)
+        ttk.Label(opt_frame, text=tr(self.lang, "sched_interval")).grid(row=0, column=0, sticky=tk.W, padx=(0, 4), pady=3)
         ttk.Entry(opt_frame, textvariable=var_interval, width=6).grid(row=0, column=1, sticky=tk.W, padx=(0, 12))
 
-        ttk.Label(opt_frame, text="시각(시:분):").grid(row=0, column=2, sticky=tk.W, padx=(0, 4))
+        ttk.Label(opt_frame, text=tr(self.lang, "sched_time")).grid(row=0, column=2, sticky=tk.W, padx=(0, 4))
         time_box = ttk.Frame(opt_frame)
         time_box.grid(row=0, column=3, sticky=tk.W, padx=(0, 12))
         ttk.Entry(time_box, textvariable=var_hour, width=4).pack(side=tk.LEFT)
         ttk.Label(time_box, text=":").pack(side=tk.LEFT, padx=2)
         ttk.Entry(time_box, textvariable=var_min, width=4).pack(side=tk.LEFT)
 
-        ttk.Label(opt_frame, text="요일:").grid(row=0, column=4, sticky=tk.W, padx=(0, 4))
+        ttk.Label(opt_frame, text=tr(self.lang, "sched_weekday")).grid(row=0, column=4, sticky=tk.W, padx=(0, 4))
         ttk.Combobox(opt_frame, textvariable=var_weekday, values=weekday_names, state="readonly", width=8).grid(
             row=0, column=5, sticky=tk.W
         )
 
         watch_hdr = ttk.Frame(frm)
         watch_hdr.grid(row=3, column=0, columnspan=2, sticky=tk.EW, pady=(4, 2))
-        ttk.Label(watch_hdr, text="감시 폴더 (WatchPaths 모드용, 한 줄에 하나):").pack(side=tk.LEFT)
+        ttk.Label(watch_hdr, text=tr(self.lang, "sched_watch_lbl")).pack(side=tk.LEFT)
 
         txt_watch = scrolledtext.ScrolledText(frm, height=4, font=("Menlo", 11))
         txt_watch.grid(row=4, column=0, columnspan=2, sticky=tk.EW, pady=(0, 6))
@@ -1292,9 +1312,9 @@ class OrganizeGUI(tk.Tk):
             txt_watch.delete("1.0", tk.END)
             txt_watch.insert("1.0", "\n".join(locs))
 
-        ttk.Button(watch_hdr, text="현재 규칙 폴더 가져오기", command=fill_from_rules).pack(side=tk.RIGHT)
+        ttk.Button(watch_hdr, text=tr(self.lang, "sched_fill_rules"), command=fill_from_rules).pack(side=tk.RIGHT)
 
-        ttk.Checkbutton(frm, text="로그인 시 바로 1회 실행 (RunAtLoad)", variable=var_run_at_load).grid(
+        ttk.Checkbutton(frm, text=tr(self.lang, "sched_run_at_load"), variable=var_run_at_load).grid(
             row=5, column=0, columnspan=2, sticky=tk.W, pady=(0, 10)
         )
 
@@ -1302,12 +1322,12 @@ class OrganizeGUI(tk.Tk):
         btns.grid(row=6, column=0, columnspan=2, sticky=tk.EW)
 
         def on_logs() -> None:
-            self._write_console(read_schedule_logs(), title="launchd 자동 실행 로그")
+            self._write_console(read_schedule_logs(), title=tr(self.lang, "sched_view_logs"))
 
         def on_disable() -> None:
             res = uninstall_launchd_schedule()
             self._refresh_schedule_button()
-            self._write_console(res.message, title="자동 실행 해제")
+            self._write_console(res.message, title=tr(self.lang, "sched_disable"))
             dlg.destroy()
 
         def on_apply() -> None:
@@ -1318,7 +1338,7 @@ class OrganizeGUI(tk.Tk):
                 hour = max(0, min(23, int(var_hour.get().strip())))
                 minute = max(0, min(59, int(var_min.get().strip())))
             except ValueError:
-                messagebox.showerror("입력 오류", "간격(분)과 시각(시/분)은 숫자로 입력해 주세요.")
+                messagebox.showerror("Error", "Interval, hour, and minute must be numbers.")
                 return
 
             wd_map = {label: num for num, label in WEEKDAY_LABELS}
@@ -1335,16 +1355,16 @@ class OrganizeGUI(tk.Tk):
             )
             res = install_launchd_schedule(sched, self.config_path)
             self._refresh_schedule_button()
-            self._write_console(res.message, title="자동 실행 등록 완료" if res.ok else "자동 실행 등록 오류")
+            self._write_console(res.message, title=tr(self.lang, "sched_title"))
             if res.ok:
                 dlg.destroy()
             else:
-                messagebox.showerror("등록 실패", res.message)
+                messagebox.showerror("Error", res.message)
 
-        ttk.Button(btns, text="실행 로그 보기", command=on_logs).pack(side=tk.LEFT)
-        ttk.Button(btns, text="닫기", command=dlg.destroy).pack(side=tk.RIGHT, padx=(6, 0))
-        ttk.Button(btns, text="적용 (켜기)", command=on_apply).pack(side=tk.RIGHT, padx=(6, 0))
-        ttk.Button(btns, text="자동 실행 끄기", command=on_disable).pack(side=tk.RIGHT)
+        ttk.Button(btns, text=tr(self.lang, "sched_view_logs"), command=on_logs).pack(side=tk.LEFT)
+        ttk.Button(btns, text=tr(self.lang, "btn_close"), command=dlg.destroy).pack(side=tk.RIGHT, padx=(6, 0))
+        ttk.Button(btns, text=tr(self.lang, "sched_enable"), command=on_apply).pack(side=tk.RIGHT, padx=(6, 0))
+        ttk.Button(btns, text=tr(self.lang, "sched_disable"), command=on_disable).pack(side=tk.RIGHT)
 
     def _on_close(self) -> None:
         if self.dirty:

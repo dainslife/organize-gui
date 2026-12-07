@@ -51,6 +51,8 @@ python3 -m otui          # Native GUI (default)
 python3 -m otui --tui    # Optional terminal TUI
 ```
 
+> **macOS Gatekeeper Note**: If macOS warns about an *"unidentified developer"* when opening an unsigned `otui.app` downloaded from another machine, **Right-click → Open** in Finder or run `xattr -cr otui.app` once in Terminal.
+
 ## Open Source & Third-Party Notices
 
 This project integrates with or depends on the following open-source software:

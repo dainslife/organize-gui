@@ -21,6 +21,17 @@
   2. `python3 scripts/build_app.py` (`otui.app` 번들 최신화 — `otui.app/Contents/Resources/app/otui`에 소스 코드가 복사되므로 코드 수정 후 반드시 재빌드 필요)
   3. `plutil -lint otui.app/Contents/Info.plist`
 
+## [0.6.1] - 2026-12-07
+
+### Added
+- **`LICENSE` / `pyproject.toml`**: MIT 라이선스 파일 및 `[project.urls]` 메타데이터 추가
+- **`.github/workflows/test.yml`**: macOS·Ubuntu 멀티 버전(Python 3.10/3.12) 자동 단위 테스트 및 macOS `.app` 빌드 검증 CI 추가
+- **`README.md` / `README.en.md` / `README.ja.md`**: macOS Gatekeeper 미서명 앱 실행 안내 추가
+- **`otui/i18n.py` / `otui/gui.py`**: 규칙 편집기 폼·좌측 패널·전체 YAML 탭·LLM 설정 창·`launchd` 스케줄 설정 창까지 100% 한/영/일 다국어화 확장
+
+### Security
+- Git 전체 커밋 히스토리에서 로컬 사용자 경로를 익명화(`/Users/example/...`)하여 이력 정리
+
 ## [0.6.0] - 2026-12-07
 
 ### Added

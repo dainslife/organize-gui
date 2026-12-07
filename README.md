@@ -51,6 +51,8 @@ python3 -m otui          # GUI 실행 (기본)
 python3 -m otui --tui    # 터미널 TUI 실행 (선택)
 ```
 
+> **macOS Gatekeeper 안내**: 다른 맥에서 내려받은 미서명 `otui.app`을 열 때 *"확인되지 않은 개발자"* 경고가 표시되면 Finder에서 `otui.app`을 **우클릭 → 열기**하거나 터미널에서 `xattr -cr otui.app`을 실행한 뒤 열어 주세요.
+
 ## 오픈소스 및 서드파티 고지
 
 - 본 프로젝트는 오픈소스로 공개되며, 아래 오픈소스 소프트웨어에 연동하거나 의존합니다.
