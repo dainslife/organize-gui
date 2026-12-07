@@ -60,6 +60,10 @@ This project integrates with or depends on the following open-source software:
 - [**PyYAML**](https://github.com/yaml/pyyaml) — MIT License
 - **Python Standard Library** — Python Software Foundation License
 
+- **License**: `otui` itself is released under the [MIT License](./LICENSE) — free to use, modify, and redistribute; see [`LICENSE`](./LICENSE) for the full text.
+- **Contributing**: Bug reports and pull requests are welcome. Please make sure `python3 -m unittest discover -s tests` passes before opening a PR. Contributions made with AI agents (Copilot, Claude, Gemini, etc.) are also welcome — review is done by humans.
+- **Security**: Please report vulnerabilities privately following [`SECURITY.md`](./SECURITY.md) instead of opening a public issue.
+
 See [`CHANGELOG.md`](./CHANGELOG.md) for full version history and agent maintenance notes.
 
 ## Disclaimer

@@ -60,6 +60,10 @@ python3 -m otui --tui    # ターミナル TUI（任意）
 - [**PyYAML**](https://github.com/yaml/pyyaml) — MIT License
 - **Python Standard Library** — Python Software Foundation License
 
+- **本プロジェクトのライセンス**: `otui` は [MIT License](./LICENSE) で提供されます。利用・改変・再配布は自由で、全文は [`LICENSE`](./LICENSE) をご覧ください。
+- **コントリビューション**: バグ報告と Pull Request を歓迎します。PR の前に `python3 -m unittest discover -s tests` の通過を確認してください。AI エージェント（Copilot・Claude・Gemini 等）を活用した貢献も歓迎します。レビューは人間が行います。
+- **セキュリティ報告**: 脆弱性は公開イシューではなく、[`SECURITY.md`](./SECURITY.md) の手順に従って非公開で報告してください。
+
 バージョンごとの更新履歴およびエージェント向け保守ガイドは [`CHANGELOG.md`](./CHANGELOG.md) をご覧ください。
 
 ## 免責事項 (Disclaimer)

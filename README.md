@@ -59,6 +59,9 @@ python3 -m otui --tui    # 터미널 TUI 실행 (선택)
   - [**tfeldmann/organize**](https://github.com/tfeldmann/organize) (`organize-tool`) — MIT License
   - [**PyYAML**](https://github.com/yaml/pyyaml) — MIT License
   - **Python Standard Library** — Python Software Foundation License
+- **본 프로젝트 라이선스**: `otui`는 [MIT License](./LICENSE)로 배포됩니다. 자유롭게 사용·수정·재배포할 수 있으며 전문은 [`LICENSE`](./LICENSE)를 참고하세요.
+- **기여 (Contributing)**: 버그 리포트와 Pull Request를 환영합니다. PR 전에 `python3 -m unittest discover -s tests` 통과를 확인해 주세요. AI 에이전트(Copilot·Claude·Gemini 등)를 활용한 기여도 환영하며, 리뷰는 사람이 수행합니다.
+- **보안 취약점 보고**: 공개 이슈로 올리지 말고 [`SECURITY.md`](./SECURITY.md)의 절차에 따라 비공개로 보고해 주세요.
 - 상세한 버전별 변경 이력과 에이전트 유지보수 가이드는 [`CHANGELOG.md`](./CHANGELOG.md)를 참고하세요.
 
 ## 면책조항 (Disclaimer)
