@@ -76,6 +76,12 @@ python3 -m organize_gui --tui    # ターミナル TUI（任意）
 
 バージョンごとの更新履歴およびエージェント向け保守ガイドは [`CHANGELOG.md`](./CHANGELOG.md) をご覧ください。
 
+## 支援 (Donate)
+
+organize-gui が役に立った場合は、[GitHub Sponsors](https://github.com/sponsors/dainslife) で作者を支援できます。
+
+- 支援金は **organize-gui の作者（個人）** に帰属し、本体プロジェクト [tfeldmann/organize](https://github.com/tfeldmann/organize) とは無関係です。
+
 ## 免責事項 (Disclaimer)
 
 本ソフトウェアは明示・黙示を問わず一切の保証なく **「現状のまま (AS IS)」** 提供されます。ファイル自動化ルール（`move`, `rename`, `trash`, `delete`, `shell`, `python` 等）はローカルファイルを恒久的に変更または削除する可能性があります。

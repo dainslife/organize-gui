@@ -74,6 +74,12 @@ python3 -m organize_gui --tui    # 터미널 TUI 실행 (선택)
 - **보안 취약점 보고**: 공개 이슈로 올리지 말고 [`SECURITY.md`](./SECURITY.md)의 절차에 따라 비공개로 보고해 주세요.
 - 상세한 버전별 변경 이력과 에이전트 유지보수 가이드는 [`CHANGELOG.md`](./CHANGELOG.md)를 참고하세요.
 
+## 후원 (Donate)
+
+organize-gui가 도움이 됐다면 [GitHub Sponsors](https://github.com/sponsors/dainslife)에서 저자를 후원할 수 있습니다.
+
+- 후원금은 **organize-gui 저자(개인)**에게 귀속되며, upstream [tfeldmann/organize](https://github.com/tfeldmann/organize)와는 무관합니다.
+
 ## 면책조항 (Disclaimer)
 
 본 소프트웨어는 어떠한 명시적·묵시적 보증 없이 **"있는 그대로(AS IS)"** 제공됩니다. 파일 자동화 규칙(`move`, `rename`, `trash`, `delete`, `shell`, `python` 등)은 사용자의 로컬 파일을 영구적으로 변경하거나 삭제할 수 있습니다.

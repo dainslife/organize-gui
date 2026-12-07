@@ -76,6 +76,12 @@ This project integrates with or depends on the following open-source software:
 
 See [`CHANGELOG.md`](./CHANGELOG.md) for full version history and agent maintenance notes.
 
+## Donate
+
+If organize-gui has been useful to you, you can support the author through [GitHub Sponsors](https://github.com/sponsors/dainslife).
+
+- Donations go to the **author of organize-gui (an individual)** and are **unrelated to the upstream** [tfeldmann/organize](https://github.com/tfeldmann/organize) project.
+
 ## Disclaimer
 
 THIS SOFTWARE IS PROVIDED **"AS IS"**, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED. File automation rules (`move`, `rename`, `trash`, `delete`, `shell`, `python`, etc.) can permanently modify or delete files on your computer.
