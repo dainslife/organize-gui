@@ -10,6 +10,7 @@ import stat
 import struct
 import subprocess
 import sys
+import sysconfig
 import tempfile
 import zlib
 from pathlib import Path
@@ -178,9 +179,153 @@ def build_app() -> Path:
     with (contents / "Info.plist").open("wb") as fp:
         plistlib.dump(info_plist, fp)
 
-    # Write MacOS/otui launcher script
-    python_exe = sys.executable
+    # Build native Mach-O launcher (shows 'otui' instead of 'Python' in menu bar/Dock)
     launcher = macos_dir / APP_NAME
+    if not _compile_macho_launcher(launcher):
+        _write_shell_launcher(launcher, sys.executable)
+    launcher.chmod(launcher.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    return APP_BUNDLE
+
+
+def _compile_macho_launcher(launcher: Path) -> bool:
+    """Compile a tiny C Mach-O binary embedding libpython so macOS displays 'otui'."""
+    if sys.platform != "darwin":
+        return False
+    clang = shutil.which("clang") or "/usr/bin/clang"
+    if not Path(clang).exists():
+        return False
+
+    include_dir = sysconfig.get_path("include")
+    if not include_dir or not (Path(include_dir) / "Python.h").exists():
+        return False
+
+    py_prefix = Path(sys.prefix)
+    py_dylib = py_prefix / "Python"
+    if not py_dylib.exists():
+        return False
+
+    rpath_dir = str(py_prefix.parent.parent)
+    c_source = r'''
+#define PY_SSIZE_T_CLEAN
+#include <Python.h>
+#include <limits.h>
+#include <libgen.h>
+#include <mach-o/dyld.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+#ifndef PY_PREFIX
+#error "PY_PREFIX must be defined"
+#endif
+
+static void prepend_env_path(const char *name, const char *prefix) {
+    const char *cur = getenv(name);
+    if (!cur || !cur[0]) {
+        setenv(name, prefix, 1);
+        return;
+    }
+    size_t len = strlen(prefix) + 1 + strlen(cur) + 1;
+    char *buf = (char *)malloc(len);
+    if (!buf) return;
+    snprintf(buf, len, "%s:%s", prefix, cur);
+    setenv(name, buf, 1);
+    free(buf);
+}
+
+static void ensure_dir(const char *path) {
+    mkdir(path, 0755);
+}
+
+int main(int argc, char **argv) {
+    char exe_raw[PATH_MAX];
+    uint32_t size = sizeof(exe_raw);
+    if (_NSGetExecutablePath(exe_raw, &size) != 0) {
+        strncpy(exe_raw, argv[0], sizeof(exe_raw) - 1);
+        exe_raw[sizeof(exe_raw) - 1] = '\0';
+    }
+    char exe_real[PATH_MAX];
+    if (!realpath(exe_raw, exe_real)) {
+        strncpy(exe_real, exe_raw, sizeof(exe_real) - 1);
+        exe_real[sizeof(exe_real) - 1] = '\0';
+    }
+
+    /* Contents/MacOS/otui -> Contents -> app_dir */
+    char *macos_dir = dirname(exe_real);
+    char *contents_dir = dirname(macos_dir);
+    char res_app[PATH_MAX];
+    snprintf(res_app, sizeof(res_app), "%s/Resources/app", contents_dir);
+
+    const char *home = getenv("HOME");
+    if (home && home[0]) {
+        char path_prefix[2048];
+        snprintf(path_prefix, sizeof(path_prefix),
+                 "/opt/homebrew/bin:/usr/local/bin:%s/.local/bin:%s/.pyenv/shims:/usr/bin:/bin:/usr/sbin:/sbin",
+                 home, home);
+        prepend_env_path("PATH", path_prefix);
+
+        if (!isatty(STDERR_FILENO)) {
+            char log_dir[PATH_MAX];
+            char log_file[PATH_MAX];
+            snprintf(log_dir, sizeof(log_dir), "%s/Library/Logs", home);
+            ensure_dir(log_dir);
+            snprintf(log_file, sizeof(log_file), "%s/otui.log", log_dir);
+            freopen(log_file, "a", stderr);
+        }
+    }
+
+    setenv("PYTHONHOME", PY_PREFIX, 1);
+    prepend_env_path("PYTHONPATH", res_app);
+
+    /* Build arguments: [argv[0], "-m", "otui", ...] */
+    int max_args = argc + 4;
+    wchar_t **wargv = (wchar_t **)calloc((size_t)max_args, sizeof(wchar_t *));
+    if (!wargv) return 1;
+
+    int py_argc = 0;
+    wargv[py_argc++] = Py_DecodeLocale(exe_real, NULL);
+    wargv[py_argc++] = Py_DecodeLocale("-m", NULL);
+    wargv[py_argc++] = Py_DecodeLocale("otui", NULL);
+
+    if (argc >= 2) {
+        struct stat st;
+        if (argv[1][0] != '-' && stat(argv[1], &st) == 0 && S_ISREG(st.st_mode)) {
+            wargv[py_argc++] = Py_DecodeLocale("-c", NULL);
+            wargv[py_argc++] = Py_DecodeLocale(argv[1], NULL);
+        } else {
+            for (int i = 1; i < argc; i++) {
+                wargv[py_argc++] = Py_DecodeLocale(argv[i], NULL);
+            }
+        }
+    }
+
+    return Py_Main(py_argc, wargv);
+}
+'''
+    with tempfile.TemporaryDirectory() as tmp:
+        src_path = Path(tmp) / "launcher.c"
+        src_path.write_text(c_source, encoding="utf-8")
+        cmd = [
+            clang,
+            "-O2",
+            f"-I{include_dir}",
+            f"-DPY_PREFIX=\"{py_prefix}\"",
+            str(src_path),
+            str(py_dylib),
+            f"-Wl,-rpath,{rpath_dir}",
+            "-o",
+            str(launcher),
+        ]
+        proc = subprocess.run(cmd, capture_output=True, text=True)
+        if proc.returncode != 0:
+            print(f"Warning: C launcher compile failed, falling back to shell script:\n{proc.stderr}")
+            return False
+    return True
+
+
+def _write_shell_launcher(launcher: Path, python_exe: str) -> None:
     launcher_code = f"""#!/bin/bash
 set -euo pipefail
 
@@ -209,8 +354,6 @@ else
 fi
 """
     launcher.write_text(launcher_code, encoding="utf-8")
-    launcher.chmod(launcher.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
-    return APP_BUNDLE
 
 
 if __name__ == "__main__":

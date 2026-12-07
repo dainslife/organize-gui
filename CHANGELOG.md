@@ -21,6 +21,14 @@
   2. `python3 scripts/build_app.py` (`otui.app` 번들 최신화 — `otui.app/Contents/Resources/app/otui`에 소스 코드가 복사되므로 코드 수정 후 반드시 재빌드 필요)
   3. `plutil -lint otui.app/Contents/Info.plist`
 
+## [0.6.2] - 2026-12-07
+
+### Added
+- **`scripts/build_app.py`**: `clang`으로 `Python.framework`를 임베딩한 네이티브 C Mach-O 런처(`otui.app/Contents/MacOS/otui`)를 컴파일하도록 개선 — macOS 메뉴 막대·Dock·활성 상태 보기에서 `Python` 대신 `otui`로 표시됨 (미지원 환경에서는 기존 셸 런처로 자동 폴백)
+
+### Fixed
+- **`otui/gui.py`**: 기본 창 크기 확대(`1240x820`, 최소 `1020x680`), 상단 툴바 2단 분리(`top_file` / `top_actions`), 좌측 하단 버튼 고정 폭 제거, 필터/액션 프리셋 바 2줄 그리드 배치를 통해 버튼 잘림·가려짐 해결
+
 ## [0.6.1] - 2026-12-07
 
 ### Added

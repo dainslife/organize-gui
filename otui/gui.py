@@ -175,8 +175,8 @@ class OrganizeGUI(tk.Tk):
     def __init__(self, config_path: Path) -> None:
         super().__init__()
         self.title("otui — organize GUI")
-        self.geometry("1120x740")
-        self.minsize(900, 600)
+        self.geometry("1240x820")
+        self.minsize(1020, 680)
 
         self.config_path = config_path
         self.data, self.file_existed, self.load_error = load_config_safely(config_path)
@@ -218,50 +218,50 @@ class OrganizeGUI(tk.Tk):
         style.configure("Section.TLabel", font=("SF Pro Text", 11, "bold"))
 
     def _build_ui(self) -> None:
-        # Top toolbar
-        top = ttk.Frame(self, padding=(12, 10, 12, 8))
-        top.pack(fill=tk.X)
+        # Top toolbar (2 rows so buttons never clip on narrower windows)
+        top_wrap = ttk.Frame(self, padding=(12, 10, 12, 6))
+        top_wrap.pack(fill=tk.X)
 
-        left_top = ttk.Frame(top)
-        left_top.pack(side=tk.LEFT, fill=tk.X, expand=True)
+        top_file = ttk.Frame(top_wrap)
+        top_file.pack(fill=tk.X, pady=(0, 6))
 
-        self.lbl_config_file = ttk.Label(left_top, text=tr(self.lang, "config_file"), style="Section.TLabel")
+        self.lbl_config_file = ttk.Label(top_file, text=tr(self.lang, "config_file"), style="Section.TLabel")
         self.lbl_config_file.pack(side=tk.LEFT)
         self.path_var = tk.StringVar()
-        ttk.Label(left_top, textvariable=self.path_var, style="Path.TLabel").pack(
+        ttk.Label(top_file, textvariable=self.path_var, style="Path.TLabel").pack(
             side=tk.LEFT, padx=(6, 8)
         )
-        self.btn_open = ttk.Button(left_top, text=tr(self.lang, "btn_open"), command=self._open_config_dialog)
+        self.btn_open = ttk.Button(top_file, text=tr(self.lang, "btn_open"), command=self._open_config_dialog)
         self.btn_open.pack(side=tk.LEFT, padx=2)
-        self.btn_save_as = ttk.Button(left_top, text=tr(self.lang, "btn_save_as"), command=self._save_as_dialog)
+        self.btn_save_as = ttk.Button(top_file, text=tr(self.lang, "btn_save_as"), command=self._save_as_dialog)
         self.btn_save_as.pack(side=tk.LEFT, padx=2)
+        self.btn_app_settings = ttk.Button(
+            top_file, text=tr(self.lang, "btn_app_settings"), command=self._open_app_settings_dialog
+        )
+        self.btn_app_settings.pack(side=tk.RIGHT, padx=2)
 
-        right_top = ttk.Frame(top)
-        right_top.pack(side=tk.RIGHT)
+        top_actions = ttk.Frame(top_wrap)
+        top_actions.pack(fill=tk.X)
 
-        self.btn_save = ttk.Button(right_top, text=tr(self.lang, "btn_save"), command=self._save)
-        self.btn_save.pack(side=tk.LEFT, padx=3)
+        self.btn_save = ttk.Button(top_actions, text=tr(self.lang, "btn_save"), command=self._save)
+        self.btn_save.pack(side=tk.LEFT, padx=(0, 4))
         self.btn_check = ttk.Button(
-            right_top, text=tr(self.lang, "btn_check"), command=lambda: self._run_organize("check")
+            top_actions, text=tr(self.lang, "btn_check"), command=lambda: self._run_organize("check")
         )
-        self.btn_check.pack(side=tk.LEFT, padx=3)
+        self.btn_check.pack(side=tk.LEFT, padx=4)
         self.btn_sim = ttk.Button(
-            right_top, text=tr(self.lang, "btn_sim"), command=lambda: self._run_organize("sim")
+            top_actions, text=tr(self.lang, "btn_sim"), command=lambda: self._run_organize("sim")
         )
-        self.btn_sim.pack(side=tk.LEFT, padx=3)
+        self.btn_sim.pack(side=tk.LEFT, padx=4)
         self.btn_run = ttk.Button(
-            right_top, text=tr(self.lang, "btn_run"), command=lambda: self._run_organize("run")
+            top_actions, text=tr(self.lang, "btn_run"), command=lambda: self._run_organize("run")
         )
-        self.btn_run.pack(side=tk.LEFT, padx=3)
+        self.btn_run.pack(side=tk.LEFT, padx=4)
         self.var_sched_btn = tk.StringVar()
         self._refresh_schedule_button()
         ttk.Button(
-            right_top, textvariable=self.var_sched_btn, command=self._open_schedule_dialog
-        ).pack(side=tk.LEFT, padx=3)
-        self.btn_app_settings = ttk.Button(
-            right_top, text=tr(self.lang, "btn_app_settings"), command=self._open_app_settings_dialog
-        )
-        self.btn_app_settings.pack(side=tk.LEFT, padx=3)
+            top_actions, textvariable=self.var_sched_btn, command=self._open_schedule_dialog
+        ).pack(side=tk.RIGHT, padx=(4, 0))
 
         ttk.Separator(self, orient=tk.HORIZONTAL).pack(fill=tk.X)
 
@@ -339,18 +339,18 @@ class OrganizeGUI(tk.Tk):
 
         list_btns = ttk.Frame(left_frame, padding=(0, 6, 0, 0))
         list_btns.pack(fill=tk.X)
-        self.btn_on_off = ttk.Button(list_btns, text=tr(self.lang, "btn_on_off"), width=7, command=self._toggle_enabled)
-        self.btn_on_off.pack(side=tk.LEFT, padx=2)
-        ttk.Button(list_btns, text="▲", width=3, command=lambda: self._move_rule(-1)).pack(
+        self.btn_on_off = ttk.Button(list_btns, text=tr(self.lang, "btn_on_off"), command=self._toggle_enabled)
+        self.btn_on_off.pack(side=tk.LEFT, padx=(0, 2))
+        ttk.Button(list_btns, text="▲", width=2, command=lambda: self._move_rule(-1)).pack(
             side=tk.LEFT, padx=2
         )
-        ttk.Button(list_btns, text="▼", width=3, command=lambda: self._move_rule(1)).pack(
+        ttk.Button(list_btns, text="▼", width=2, command=lambda: self._move_rule(1)).pack(
             side=tk.LEFT, padx=2
         )
-        self.btn_duplicate = ttk.Button(list_btns, text=tr(self.lang, "btn_duplicate"), width=5, command=self._duplicate_rule)
+        self.btn_duplicate = ttk.Button(list_btns, text=tr(self.lang, "btn_duplicate"), command=self._duplicate_rule)
         self.btn_duplicate.pack(side=tk.LEFT, padx=2)
-        self.btn_delete = ttk.Button(list_btns, text=tr(self.lang, "btn_delete"), width=5, command=self._delete_rule)
-        self.btn_delete.pack(side=tk.RIGHT, padx=2)
+        self.btn_delete = ttk.Button(list_btns, text=tr(self.lang, "btn_delete"), command=self._delete_rule)
+        self.btn_delete.pack(side=tk.RIGHT, padx=(2, 0))
 
         # Right pane: Notebook (Form Editor / Full YAML / Manual)
         right_frame = ttk.Frame(h_pane)
@@ -485,12 +485,12 @@ class OrganizeGUI(tk.Tk):
         self.lbl_filters.pack(anchor=tk.W)
         f_preset_bar = ttk.Frame(f_frame)
         f_preset_bar.pack(fill=tk.X, pady=(3, 4))
-        for name, _desc, sample in COMMON_FILTERS[:5]:
+        for idx, (name, _desc, sample) in enumerate(COMMON_FILTERS[:5]):
             ttk.Button(
                 f_preset_bar,
                 text=f"+{name}",
                 command=lambda n=name, s=sample: self._insert_preset("filters", n, s),
-            ).pack(side=tk.LEFT, padx=(0, 3))
+            ).grid(row=idx // 3, column=idx % 3, sticky=tk.W, padx=(0, 4), pady=2)
 
         self.txt_filters = scrolledtext.ScrolledText(f_frame, height=10, font=("Menlo", 11))
         self.txt_filters.pack(fill=tk.BOTH, expand=True)
@@ -503,12 +503,12 @@ class OrganizeGUI(tk.Tk):
         self.lbl_actions.pack(anchor=tk.W)
         a_preset_bar = ttk.Frame(a_frame)
         a_preset_bar.pack(fill=tk.X, pady=(3, 4))
-        for name, _desc, sample in COMMON_ACTIONS[:5]:
+        for idx, (name, _desc, sample) in enumerate(COMMON_ACTIONS[:5]):
             ttk.Button(
                 a_preset_bar,
                 text=f"+{name}",
                 command=lambda n=name, s=sample: self._insert_preset("actions", n, s),
-            ).pack(side=tk.LEFT, padx=(0, 3))
+            ).grid(row=idx // 3, column=idx % 3, sticky=tk.W, padx=(0, 4), pady=2)
 
         self.txt_actions = scrolledtext.ScrolledText(a_frame, height=10, font=("Menlo", 11))
         self.txt_actions.pack(fill=tk.BOTH, expand=True)
