@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from otui.config import find_organize_binary
+from organize_gui.config import find_organize_binary
 
 AGENT_LABEL = "dev.otui.organize"
 DEFAULT_PLIST_PATH = Path.home() / "Library" / "LaunchAgents" / f"{AGENT_LABEL}.plist"

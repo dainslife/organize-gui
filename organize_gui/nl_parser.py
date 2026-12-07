@@ -13,14 +13,15 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from otui.harness import (
+from organize_gui import __version__
+from organize_gui.harness import (
     ORGANIZE_V3_SYSTEM_PROMPT,
     sanitize_and_validate_rule,
     validate_with_organize_cli,
 )
 
 SETTINGS_PATH = Path.home() / ".config" / "otui" / "settings.json"
-_OPENCODE_SESSION_ID = f"otui-{uuid.uuid4().hex[:12]}"
+_OPENCODE_SESSION_ID = f"organize-gui-{uuid.uuid4().hex[:12]}"
 
 PROVIDER_CATALOG: dict[str, dict[str, Any]] = {
     "gemini": {
@@ -402,7 +403,7 @@ def _http_post_json(url: str, headers: dict[str, str], payload: dict[str, Any]) 
     req = urllib.request.Request(
         url,
         data=json.dumps(payload).encode("utf-8"),
-        headers={"Content-Type": "application/json", "User-Agent": "otui/0.4", **headers},
+        headers={"Content-Type": "application/json", "User-Agent": f"organize-gui/{__version__}", **headers},
         method="POST",
     )
     try:
@@ -456,7 +457,7 @@ def _call_llm_provider(settings: LLMSettings, messages: list[dict[str, str]]) ->
             headers["Authorization"] = f"Bearer {api_key}"
         if provider == "openrouter":
             headers["HTTP-Referer"] = "https://github.com/tfeldmann/organize"
-            headers["X-Title"] = "otui"
+            headers["X-Title"] = "organize-gui"
         if provider == "opencode_go" or "opencode.ai" in base.lower():
             headers["x-opencode-session"] = _OPENCODE_SESSION_ID
         payload = {

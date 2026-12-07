@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from otui import __version__  # noqa: E402  (single source of truth for the version)
+from organize_gui import __version__  # noqa: E402  (single source of truth for the version)
 
 APP_NAME = "otui"
 APP_BUNDLE = ROOT / f"{APP_NAME}.app"
@@ -348,9 +348,9 @@ LOG_FILE="$HOME/Library/Logs/otui.log"
 mkdir -p "$(dirname "$LOG_FILE")"
 
 if [ "$#" -ge 1 ] && [ -f "$1" ]; then
-  exec "$PYTHON_BIN" -m otui -c "$1" 2>>"$LOG_FILE"
+  exec "$PYTHON_BIN" -m organize_gui -c "$1" 2>>"$LOG_FILE"
 else
-  exec "$PYTHON_BIN" -m otui 2>>"$LOG_FILE"
+  exec "$PYTHON_BIN" -m organize_gui 2>>"$LOG_FILE"
 fi
 """
     launcher.write_text(launcher_code, encoding="utf-8")

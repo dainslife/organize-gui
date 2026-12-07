@@ -12,9 +12,9 @@ from typing import Any
 
 import yaml
 
-from otui import __version__
+from organize_gui import __version__
 
-from otui.config import (
+from organize_gui.config import (
     COMMON_ACTIONS,
     COMMON_FILTERS,
     dump_yaml,
@@ -24,7 +24,7 @@ from otui.config import (
     run_organize_command,
     save_config,
 )
-from otui.nl_parser import (
+from organize_gui.nl_parser import (
     DEFAULT_MODELS,
     LLMSettings,
     PROVIDER_CATALOG,
@@ -33,7 +33,7 @@ from otui.nl_parser import (
     parse_local_nl,
     save_llm_settings,
 )
-from otui.i18n import (
+from organize_gui.i18n import (
     REPO_URL,
     SUPPORTED_LANGUAGES,
     UPSTREAM_URL,
@@ -42,7 +42,7 @@ from otui.i18n import (
     save_language,
     tr,
 )
-from otui.scheduler_launchd import (
+from organize_gui.scheduler_launchd import (
     WEEKDAY_LABELS,
     LaunchdSchedule,
     extract_rule_locations,
@@ -106,7 +106,7 @@ RECIPE_TEMPLATES: list[tuple[str, dict[str, Any]]] = [
     ),
 ]
 
-KOREAN_MANUAL = """[otui 한글 사용 매뉴얼 — organize v3 기준]
+KOREAN_MANUAL = """[Organize GUI 한글 사용 매뉴얼 — organize v3 기준]
 
 1. 기본 사용 순서
   ① 왼쪽 상단 [+ 새 규칙] 버튼으로 규칙을 추가하거나, 상단의 [예제 규칙 바로 추가] 버튼을 누릅니다.
@@ -174,7 +174,7 @@ KOREAN_MANUAL = """[otui 한글 사용 매뉴얼 — organize v3 기준]
 class OrganizeGUI(tk.Tk):
     def __init__(self, config_path: Path) -> None:
         super().__init__()
-        self.title("otui — organize GUI")
+        self.title("Organize GUI")
         self.geometry("1240x820")
         self.minsize(1020, 680)
 
@@ -555,7 +555,7 @@ class OrganizeGUI(tk.Tk):
     def _update_header(self) -> None:
         mark = " *" if self.dirty else ""
         self.path_var.set(f"{self.config_path}{mark}")
-        self.title(f"otui v{__version__} — {self.config_path.name}{mark}")
+        self.title(f"Organize GUI v{__version__} — {self.config_path.name}{mark}")
 
     def _set_dirty(self, dirty: bool = True) -> None:
         self.dirty = dirty
@@ -1200,7 +1200,7 @@ class OrganizeGUI(tk.Tk):
         ttk.Label(frm, text=tr(self.lang, "settings_version"), style="Section.TLabel").grid(
             row=2, column=0, sticky=tk.W, pady=4, padx=(0, 10)
         )
-        ttk.Label(frm, text=f"otui v{__version__}", style="Path.TLabel").grid(
+        ttk.Label(frm, text=f"Organize GUI v{__version__}", style="Path.TLabel").grid(
             row=2, column=1, sticky=tk.W, pady=4
         )
 

@@ -9,7 +9,7 @@ from typing import Any
 
 import yaml
 
-from otui.config import find_organize_binary, run_organize_command
+from organize_gui.config import find_organize_binary, run_organize_command
 
 VALID_RULE_KEYS: set[str] = {
     "name",
@@ -256,7 +256,7 @@ def validate_with_organize_cli(rule: dict[str, Any]) -> str | None:
     if not find_organize_binary():
         return None
     with tempfile.NamedTemporaryFile(
-        mode="w", suffix=".yaml", prefix="otui-harness-", delete=False, encoding="utf-8"
+        mode="w", suffix=".yaml", prefix="organize-gui-harness-", delete=False, encoding="utf-8"
     ) as tmp:
         yaml.safe_dump({"rules": [rule]}, tmp, allow_unicode=True, sort_keys=False)
         tmp_path = Path(tmp.name)

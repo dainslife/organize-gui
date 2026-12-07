@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from otui.i18n import (
+from organize_gui.i18n import (
     REPO_URL,
     TRANSLATIONS,
     UPSTREAM_URL,
@@ -35,7 +35,7 @@ class TestI18n(unittest.TestCase):
             self.assertEqual(load_language(path), "en")
 
     def test_repo_links_are_valid_https(self) -> None:
-        self.assertEqual(REPO_URL, "https://github.com/gmu-d/otui")
+        self.assertEqual(REPO_URL, "https://github.com/gmu-d/organize-gui")
         self.assertEqual(UPSTREAM_URL, "https://github.com/tfeldmann/organize")
 
 

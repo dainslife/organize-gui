@@ -6,8 +6,8 @@ import os
 import unittest
 from unittest import mock
 
-from otui.harness import sanitize_and_validate_rule
-from otui.nl_parser import LLMSettings, PROVIDER_CATALOG, parse_local_nl
+from organize_gui.harness import sanitize_and_validate_rule
+from organize_gui.nl_parser import LLMSettings, PROVIDER_CATALOG, parse_local_nl
 
 
 class TestSyntaxHarness(unittest.TestCase):
@@ -124,11 +124,11 @@ class TestLLMProviderCatalog(unittest.TestCase):
 
     def test_grok_missing_key_raises_before_network(self) -> None:
         from unittest.mock import patch
-        from otui.nl_parser import _call_llm_provider
+        from organize_gui.nl_parser import _call_llm_provider
 
         settings = LLMSettings(provider="grok", api_key="", model="grok-4.6")
         with mock.patch.dict(os.environ, {}, clear=True), \
-                patch("otui.nl_parser._http_post_json") as no_net:
+                patch("organize_gui.nl_parser._http_post_json") as no_net:
             with self.assertRaises(ValueError):
                 _call_llm_provider(settings, [{"role": "user", "content": "hi"}])
         no_net.assert_not_called()
@@ -140,7 +140,7 @@ class TestLLMProviderCatalog(unittest.TestCase):
         )
 
     def test_endpoint_join_and_ssl_context(self) -> None:
-        from otui.nl_parser import _build_ssl_context, _join_endpoint
+        from organize_gui.nl_parser import _build_ssl_context, _join_endpoint
 
         self.assertEqual(
             _join_endpoint("https://opencode.ai/inference/go/openai/v1", "/chat/completions"),
@@ -155,7 +155,7 @@ class TestLLMProviderCatalog(unittest.TestCase):
 
     def test_opencode_go_sends_session_header(self) -> None:
         from unittest.mock import patch
-        from otui.nl_parser import _call_llm_provider
+        from organize_gui.nl_parser import _call_llm_provider
 
         captured: dict[str, object] = {}
 
@@ -165,13 +165,13 @@ class TestLLMProviderCatalog(unittest.TestCase):
             return {"choices": [{"message": {"content": "name: test\nlocations: [~/Downloads]\nactions: [trash]"}}]}
 
         settings = LLMSettings(provider="opencode_go", api_key="sk-test", model="deepseek-v4.1-flash")
-        with patch("otui.nl_parser._http_post_json", side_effect=fake_post):
+        with patch("organize_gui.nl_parser._http_post_json", side_effect=fake_post):
             _call_llm_provider(settings, [{"role": "user", "content": "hi"}])
 
         headers = captured["headers"]
         assert isinstance(headers, dict)
         self.assertIn("x-opencode-session", headers)
-        self.assertTrue(str(headers["x-opencode-session"]).startswith("otui-"))
+        self.assertTrue(str(headers["x-opencode-session"]).startswith("organize-gui-"))
 
 
     def test_list_shaped_targets_and_filter_mode_reported_not_crash(self) -> None:

@@ -3,8 +3,8 @@ requires = ["setuptools>=84.2.1"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "otui"
-description = "Native macOS GUI and optional TUI editor for tfeldmann/organize"
+name = "organize-gui"
+description = "Companion native macOS GUI for tfeldmann/organize (organize-tool v3)"
 readme = "README.md"
 requires-python = ">=3.10"
 dynamic = ["version"]
@@ -13,10 +13,10 @@ dependencies = [
 ]
 
 [project.scripts]
-otui = "otui.cli:main"
+organize-gui = "organize_gui.cli:main"
 
 [tool.setuptools.packages.find]
-include = ["otui*"]
+include = ["organize_gui*"]
 
 [tool.setuptools.dynamic]
-version = {attr = "otui.__version__"}
+version = {attr = "organize_gui.__version__"}

@@ -1,4 +1,4 @@
-"""Internationalization (ko / en / ja) for otui.
+"""Internationalization (ko / en / ja) for organize-gui.
 
 English and Japanese translations were created with Gemini Neon.
 """
@@ -10,7 +10,7 @@ import os
 from pathlib import Path
 
 UI_SETTINGS_PATH = Path.home() / ".config" / "otui" / "ui.json"
-REPO_URL = "https://github.com/gmu-d/otui"
+REPO_URL = "https://github.com/gmu-d/organize-gui"
 UPSTREAM_URL = "https://github.com/tfeldmann/organize"
 
 SUPPORTED_LANGUAGES: list[tuple[str, str]] = [
@@ -152,7 +152,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "• Core features (editor, local parser, organize runner, launchd) run 100% offline\n"
             "  and collect or transmit zero personal data.\n"
             "• When using the optional LLM feature, any privacy or data handling matter is\n"
-            "  strictly between you and your chosen LLM provider; otui assumes no responsibility."
+            "  strictly between you and your chosen LLM provider; organize-gui assumes no responsibility."
         ),
         "btn_open_repo": "Open GitHub Repo",
         "btn_open_upstream": "Open tfeldmann/organize",
@@ -272,7 +272,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
 }
 
 MANUAL_TEXT: dict[str, str] = {
-    "ko": """[otui 한글 사용 매뉴얼 — organize v3 기준]
+    "ko": """[Organize GUI 한글 사용 매뉴얼 — organize v3 기준]
 
 1. 기본 사용 순서
   ① 왼쪽 상단 [+ 새 규칙] 버튼으로 규칙을 추가하거나, 상단의 [예제 규칙 바로 추가] 버튼을 누릅니다.
@@ -311,7 +311,7 @@ MANUAL_TEXT: dict[str, str] = {
   - 기본 기능은 100% 오프라인으로 동작하며 어떠한 데이터도 수집·전송하지 않습니다.
   - LLM 생성 기능 사용 시 프롬프트 전송 및 개인정보 처리는 사용자와 선택한 LLM 제공자 간의 책임입니다.
 """,
-    "en": """[otui User Manual — organize v3]
+    "en": """[Organize GUI User Manual — organize v3]
 (English translation created with Gemini Neon)
 
 1. Quick Workflow
@@ -350,7 +350,7 @@ MANUAL_TEXT: dict[str, str] = {
   - All core features operate 100% offline with zero telemetry or data collection.
   - If you enable the optional LLM feature, data handling is solely between you and your chosen LLM provider.
 """,
-    "ja": """[otui ユーザーマニュアル — organize v3 対応]
+    "ja": """[Organize GUI ユーザーマニュアル — organize v3 対応]
 （日本語翻訳は Gemini Neon により作成されました）
 
 1. 基本的な使い方

@@ -1,4 +1,4 @@
-"""Unit tests for otui config management."""
+"""Unit tests for organize_gui config management."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from otui.config import load_config, normalize_rule, save_config
+from organize_gui.config import load_config, normalize_rule, save_config
 
 
 class TestConfig(unittest.TestCase):
@@ -47,17 +47,17 @@ class TestConfig(unittest.TestCase):
         self.assertEqual(rule["filters"], [])
         self.assertEqual(rule["actions"], [])
         # The deprecated key must not survive normalization: it is an invalid
-        # organize v3 key that otui's own harness rejects.
+        # organize v3 key that organize_gui's own harness rejects.
         self.assertNotIn("folders", rule)
 
     def test_subprocess_env_strips_python_vars(self) -> None:
-        """The .app launcher sets PYTHONHOME/PYTHONPATH for otui's own interpreter.
+        """The .app launcher sets PYTHONHOME/PYTHONPATH for organize_gui's own interpreter.
 
         Subprocesses (uv-installed `organize` runs its own Python) must NOT
         inherit them: a 3.14 PYTHONHOME crashes a 3.12 interpreter at startup
         (ModuleNotFoundError: No module named 'encodings').
         """
-        from otui.config import subprocess_env
+        from organize_gui.config import subprocess_env
 
         base = {
             "PATH": "/usr/bin:/bin",

@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-from otui.scheduler_launchd import (
+from organize_gui.scheduler_launchd import (
     LaunchdSchedule,
     build_launchd_plist,
     extract_rule_locations,
@@ -72,8 +72,8 @@ class TestLaunchdScheduler(unittest.TestCase):
             cfg_path = Path(tmp) / "config.yaml"
             ok_proc = MagicMock(returncode=0, stdout="", stderr="")
             with (
-                patch("otui.scheduler_launchd.find_organize_binary", return_value="/opt/homebrew/bin/organize"),
-                patch("otui.scheduler_launchd.subprocess.run", return_value=ok_proc),
+                patch("organize_gui.scheduler_launchd.find_organize_binary", return_value="/opt/homebrew/bin/organize"),
+                patch("organize_gui.scheduler_launchd.subprocess.run", return_value=ok_proc),
             ):
                 res = install_launchd_schedule(
                     LaunchdSchedule(enabled=True, mode="interval", interval_minutes=15),

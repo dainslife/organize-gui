@@ -1,4 +1,4 @@
-"""CLI entrypoint for otui (launches native GUI by default)."""
+"""CLI entrypoint for organize-gui (launches native GUI by default)."""
 
 from __future__ import annotations
 
@@ -6,13 +6,13 @@ import argparse
 import sys
 from pathlib import Path
 
-from otui import __version__
-from otui.config import discover_config_path
+from organize_gui import __version__
+from organize_gui.config import discover_config_path
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="otui",
+        prog="organize-gui",
         description="Lightweight GUI (and optional TUI) editor for tfeldmann/organize",
     )
     parser.add_argument(
@@ -42,11 +42,11 @@ def main(argv: list[str] | None = None) -> int:
     config_path: Path = discover_config_path(args.config)
 
     if args.tui:
-        from otui.tui import run_tui
+        from organize_gui.tui import run_tui
 
         return run_tui(config_path=config_path)
 
-    from otui.gui import run_gui
+    from organize_gui.gui import run_gui
 
     return run_gui(config_path=config_path)
 

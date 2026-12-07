@@ -12,7 +12,7 @@ from typing import Any
 
 import yaml
 
-from otui.config import (
+from organize_gui.config import (
     COMMON_ACTIONS,
     COMMON_FILTERS,
     dump_yaml,
@@ -118,7 +118,7 @@ class OrganizeTUI:
         initial_yaml = dump_yaml(rule)
 
         with tempfile.NamedTemporaryFile(
-            mode="w+", suffix=".yaml", prefix="otui-rule-", delete=False, encoding="utf-8"
+            mode="w+", suffix=".yaml", prefix="organize-gui-rule-", delete=False, encoding="utf-8"
         ) as tmp:
             tmp.write(initial_yaml)
             tmp_path = Path(tmp.name)
@@ -262,7 +262,7 @@ class OrganizeTUI:
 
         # Header
         dirty_mark = " [수정됨*]" if self.dirty else ""
-        header = f" otui — {self.config_path}{dirty_mark} "
+        header = f" organize-gui — {self.config_path}{dirty_mark} "
         _safe_addstr(self.stdscr, 0, 0, header.ljust(max_x - 1), curses.color_pair(1) | curses.A_BOLD)
 
         body_top = 1
@@ -345,7 +345,7 @@ class OrganizeTUI:
                 lines = [
                     "규칙이 비어 있습니다.",
                     "'a'를 눌러 새 규칙을 추가하거나,",
-                    "GUI(otui.app 또는 `python3 -m otui`)로 열어 시각적으로 편집할 수 있습니다.",
+                    "GUI(Organize GUI.app 또는 `python3 -m organize_gui`)로 열어 시각적으로 편집할 수 있습니다.",
                 ]
 
         max_scroll = max(0, len(lines) - (body_height - 1))

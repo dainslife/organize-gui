@@ -56,9 +56,9 @@ class CommandResult:
 def subprocess_env(base: dict[str, str] | None = None) -> dict[str, str]:
     """Environment for organize subprocesses, with PYTHON* vars stripped.
 
-    otui's .app launcher sets PYTHONHOME/PYTHONPATH for otui's own embedded
+    organize-gui's .app launcher sets PYTHONHOME/PYTHONPATH for its own embedded
     interpreter. organize (e.g. a uv tool install) runs its own Python and
-    crashes at interpreter init if it inherits a foreign PYTHONHOME. otui
+    crashes at interpreter init if it inherits a foreign PYTHONHOME. organize-gui
     never needs to pass PYTHON* variables down, so drop them.
     """
     env = dict(base if base is not None else os.environ)
@@ -220,7 +220,7 @@ def normalize_rule(rule: dict[str, Any]) -> dict[str, Any]:
         else:
             out["locations"] = ["~/Downloads"]
     # `folders` is invalid in organize v3 — drop it after migration so saved
-    # configs don't contain a key otui's own harness rejects.
+    # configs don't contain a key organize-gui's own harness rejects.
     out.pop("folders", None)
     if isinstance(out["locations"], str):
         out["locations"] = [out["locations"]]
