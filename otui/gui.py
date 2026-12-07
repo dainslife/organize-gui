@@ -5,11 +5,14 @@ from __future__ import annotations
 import copy
 import threading
 import tkinter as tk
+import webbrowser
 from pathlib import Path
 from tkinter import filedialog, messagebox, scrolledtext, ttk
 from typing import Any
 
 import yaml
+
+from otui import __version__
 
 from otui.config import (
     COMMON_ACTIONS,
@@ -29,6 +32,15 @@ from otui.nl_parser import (
     load_llm_settings,
     parse_local_nl,
     save_llm_settings,
+)
+from otui.i18n import (
+    REPO_URL,
+    SUPPORTED_LANGUAGES,
+    UPSTREAM_URL,
+    get_manual,
+    load_language,
+    save_language,
+    tr,
 )
 from otui.scheduler_launchd import (
     WEEKDAY_LABELS,
@@ -173,6 +185,7 @@ class OrganizeGUI(tk.Tk):
         self.dirty = not self.file_existed
         self._loading_form = False
         self._running_cmd = False
+        self.lang = load_language()
         self.llm_settings = load_llm_settings()
 
         self._setup_style()
@@ -212,33 +225,32 @@ class OrganizeGUI(tk.Tk):
         left_top = ttk.Frame(top)
         left_top.pack(side=tk.LEFT, fill=tk.X, expand=True)
 
-        ttk.Label(left_top, text="설정 파일:", style="Section.TLabel").pack(side=tk.LEFT)
+        self.lbl_config_file = ttk.Label(left_top, text=tr(self.lang, "config_file"), style="Section.TLabel")
+        self.lbl_config_file.pack(side=tk.LEFT)
         self.path_var = tk.StringVar()
         ttk.Label(left_top, textvariable=self.path_var, style="Path.TLabel").pack(
             side=tk.LEFT, padx=(6, 8)
         )
-        ttk.Button(left_top, text="열기...", command=self._open_config_dialog).pack(
-            side=tk.LEFT, padx=2
-        )
-        ttk.Button(left_top, text="다른 이름으로 저장", command=self._save_as_dialog).pack(
-            side=tk.LEFT, padx=2
-        )
+        self.btn_open = ttk.Button(left_top, text=tr(self.lang, "btn_open"), command=self._open_config_dialog)
+        self.btn_open.pack(side=tk.LEFT, padx=2)
+        self.btn_save_as = ttk.Button(left_top, text=tr(self.lang, "btn_save_as"), command=self._save_as_dialog)
+        self.btn_save_as.pack(side=tk.LEFT, padx=2)
 
         right_top = ttk.Frame(top)
         right_top.pack(side=tk.RIGHT)
 
-        self.btn_save = ttk.Button(right_top, text="저장 (⌘S)", command=self._save)
+        self.btn_save = ttk.Button(right_top, text=tr(self.lang, "btn_save"), command=self._save)
         self.btn_save.pack(side=tk.LEFT, padx=3)
         self.btn_check = ttk.Button(
-            right_top, text="문법 검사", command=lambda: self._run_organize("check")
+            right_top, text=tr(self.lang, "btn_check"), command=lambda: self._run_organize("check")
         )
         self.btn_check.pack(side=tk.LEFT, padx=3)
         self.btn_sim = ttk.Button(
-            right_top, text="시뮬레이션", command=lambda: self._run_organize("sim")
+            right_top, text=tr(self.lang, "btn_sim"), command=lambda: self._run_organize("sim")
         )
         self.btn_sim.pack(side=tk.LEFT, padx=3)
         self.btn_run = ttk.Button(
-            right_top, text="실제 실행", command=lambda: self._run_organize("run")
+            right_top, text=tr(self.lang, "btn_run"), command=lambda: self._run_organize("run")
         )
         self.btn_run.pack(side=tk.LEFT, padx=3)
         self.var_sched_btn = tk.StringVar()
@@ -246,6 +258,10 @@ class OrganizeGUI(tk.Tk):
         ttk.Button(
             right_top, textvariable=self.var_sched_btn, command=self._open_schedule_dialog
         ).pack(side=tk.LEFT, padx=3)
+        self.btn_app_settings = ttk.Button(
+            right_top, text=tr(self.lang, "btn_app_settings"), command=self._open_app_settings_dialog
+        )
+        self.btn_app_settings.pack(side=tk.LEFT, padx=3)
 
         ttk.Separator(self, orient=tk.HORIZONTAL).pack(fill=tk.X)
 
@@ -253,26 +269,27 @@ class OrganizeGUI(tk.Tk):
         nl_bar = ttk.Frame(self, padding=(12, 8, 12, 8))
         nl_bar.pack(fill=tk.X)
 
-        ttk.Label(nl_bar, text="자연어 규칙 생성:", style="Section.TLabel").pack(side=tk.LEFT, padx=(0, 6))
+        self.lbl_nl = ttk.Label(nl_bar, text=tr(self.lang, "nl_label"), style="Section.TLabel")
+        self.lbl_nl.pack(side=tk.LEFT, padx=(0, 6))
         self.var_nl_prompt = tk.StringVar()
         self.ent_nl = ttk.Entry(nl_bar, textvariable=self.var_nl_prompt)
         self.ent_nl.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 6))
-        self.ent_nl.insert(0, "예: 다운로드에서 7일 지난 dmg 휴지통으로 제거")
+        self.ent_nl.insert(0, tr(self.lang, "nl_placeholder"))
         self._nl_placeholder_active = True
         self.ent_nl.bind("<FocusIn>", self._on_nl_focus_in)
         self.ent_nl.bind("<Return>", lambda _e: self._generate_rule_from_nl())
 
-        self.var_nl_mode = tk.StringVar(value="로컬 파서 (즉시)")
-        cb_mode = ttk.Combobox(
+        self.var_nl_mode = tk.StringVar(value=tr(self.lang, "nl_mode_local"))
+        self.cb_nl_mode = ttk.Combobox(
             nl_bar,
             textvariable=self.var_nl_mode,
-            values=("로컬 파서 (즉시)", "LLM 생성 (하네스)"),
+            values=(tr(self.lang, "nl_mode_local"), tr(self.lang, "nl_mode_llm")),
             state="readonly",
-            width=16,
+            width=18,
         )
-        cb_mode.pack(side=tk.LEFT, padx=(0, 6))
+        self.cb_nl_mode.pack(side=tk.LEFT, padx=(0, 6))
 
-        self.btn_nl_go = ttk.Button(nl_bar, text="규칙 생성", command=self._generate_rule_from_nl)
+        self.btn_nl_go = ttk.Button(nl_bar, text=tr(self.lang, "btn_nl_go"), command=self._generate_rule_from_nl)
         self.btn_nl_go.pack(side=tk.LEFT, padx=(0, 4))
         self.var_llm_btn = tk.StringVar()
         self._update_llm_button_label()
@@ -508,9 +525,8 @@ class OrganizeGUI(tk.Tk):
     def _build_manual_tab(self) -> None:
         recipe_bar = ttk.Frame(self.tab_manual)
         recipe_bar.pack(fill=tk.X, pady=(0, 8))
-        ttk.Label(recipe_bar, text="예제 규칙 바로 추가:", style="Section.TLabel").pack(
-            side=tk.LEFT, padx=(0, 8)
-        )
+        self.lbl_recipes = ttk.Label(recipe_bar, text=tr(self.lang, "lbl_recipes"), style="Section.TLabel")
+        self.lbl_recipes.pack(side=tk.LEFT, padx=(0, 8))
         for label, template in RECIPE_TEMPLATES:
             ttk.Button(
                 recipe_bar,
@@ -518,16 +534,16 @@ class OrganizeGUI(tk.Tk):
                 command=lambda tpl=template: self._add_recipe_rule(tpl),
             ).pack(side=tk.LEFT, padx=(0, 6))
 
-        manual_box = scrolledtext.ScrolledText(
+        self.manual_box = scrolledtext.ScrolledText(
             self.tab_manual,
             font=("SF Pro Text", 12),
             wrap=tk.WORD,
             padx=10,
             pady=10,
         )
-        manual_box.pack(fill=tk.BOTH, expand=True)
-        manual_box.insert("1.0", KOREAN_MANUAL)
-        manual_box.configure(state=tk.DISABLED)
+        self.manual_box.pack(fill=tk.BOTH, expand=True)
+        self.manual_box.insert("1.0", get_manual(self.lang))
+        self.manual_box.configure(state=tk.DISABLED)
 
     def _bind_shortcuts(self) -> None:
         self.bind("<Command-s>", lambda _e: self._save())
@@ -536,7 +552,7 @@ class OrganizeGUI(tk.Tk):
     def _update_header(self) -> None:
         mark = " *" if self.dirty else ""
         self.path_var.set(f"{self.config_path}{mark}")
-        self.title(f"otui — {self.config_path.name}{mark}")
+        self.title(f"otui v{__version__} — {self.config_path.name}{mark}")
 
     def _set_dirty(self, dirty: bool = True) -> None:
         self.dirty = dirty
@@ -1095,7 +1111,116 @@ class OrganizeGUI(tk.Tk):
 
     def _refresh_schedule_button(self) -> None:
         active = is_launchd_loaded()
-        self.var_sched_btn.set("자동 실행: ON" if active else "자동 실행: OFF")
+        self.var_sched_btn.set(tr(self.lang, "sched_on" if active else "sched_off"))
+
+    def _apply_language(self, new_lang: str) -> None:
+        was_llm = self.var_nl_mode.get().startswith("LLM")
+        self.lang = new_lang
+        save_language(new_lang)
+
+        self.lbl_config_file.configure(text=tr(self.lang, "config_file"))
+        self.btn_open.configure(text=tr(self.lang, "btn_open"))
+        self.btn_save_as.configure(text=tr(self.lang, "btn_save_as"))
+        self.btn_save.configure(text=tr(self.lang, "btn_save"))
+        self.btn_check.configure(text=tr(self.lang, "btn_check"))
+        self.btn_sim.configure(text=tr(self.lang, "btn_sim"))
+        self.btn_run.configure(text=tr(self.lang, "btn_run"))
+        self.btn_app_settings.configure(text=tr(self.lang, "btn_app_settings"))
+        self._refresh_schedule_button()
+
+        self.lbl_nl.configure(text=tr(self.lang, "nl_label"))
+        self.cb_nl_mode.configure(
+            values=(tr(self.lang, "nl_mode_local"), tr(self.lang, "nl_mode_llm"))
+        )
+        self.var_nl_mode.set(tr(self.lang, "nl_mode_llm" if was_llm else "nl_mode_local"))
+        self.btn_nl_go.configure(text=tr(self.lang, "btn_nl_go"))
+        if self._nl_placeholder_active:
+            self.ent_nl.delete(0, tk.END)
+            self.ent_nl.insert(0, tr(self.lang, "nl_placeholder"))
+
+        self.notebook.tab(0, text=tr(self.lang, "tab_form"))
+        self.notebook.tab(1, text=tr(self.lang, "tab_raw"))
+        self.notebook.tab(2, text=tr(self.lang, "tab_manual"))
+        self.lbl_recipes.configure(text=tr(self.lang, "lbl_recipes"))
+        self.rule_count_var.set(tr(self.lang, "rules_count", n=len(self.rules)))
+
+        self.manual_box.configure(state=tk.NORMAL)
+        self.manual_box.delete("1.0", tk.END)
+        self.manual_box.insert("1.0", get_manual(self.lang))
+        self.manual_box.configure(state=tk.DISABLED)
+        self._write_console(tr(self.lang, "lang_applied"), title=tr(self.lang, "settings_title"))
+
+    def _open_app_settings_dialog(self) -> None:
+        dlg = tk.Toplevel(self)
+        dlg.title(tr(self.lang, "settings_title"))
+        dlg.geometry("560x370")
+        dlg.resizable(False, False)
+        dlg.transient(self)
+        dlg.grab_set()
+
+        frm = ttk.Frame(dlg, padding=16)
+        frm.pack(fill=tk.BOTH, expand=True)
+        frm.columnconfigure(1, weight=1)
+
+        lang_labels = [label for _, label in SUPPORTED_LANGUAGES]
+        label_to_code = {label: code for code, label in SUPPORTED_LANGUAGES}
+        code_to_label = {code: label for code, label in SUPPORTED_LANGUAGES}
+        var_lang_label = tk.StringVar(value=code_to_label.get(self.lang, lang_labels[0]))
+
+        ttk.Label(frm, text=tr(self.lang, "settings_lang"), style="Section.TLabel").grid(
+            row=0, column=0, sticky=tk.W, pady=5, padx=(0, 10)
+        )
+        ttk.Combobox(frm, textvariable=var_lang_label, values=lang_labels, state="readonly").grid(
+            row=0, column=1, sticky=tk.EW, pady=5
+        )
+        ttk.Label(
+            frm, text=tr(self.lang, "settings_lang_note"), foreground="#666666", font=("SF Pro Text", 10)
+        ).grid(row=1, column=0, columnspan=2, sticky=tk.W, pady=(0, 10))
+
+        ttk.Label(frm, text=tr(self.lang, "settings_version"), style="Section.TLabel").grid(
+            row=2, column=0, sticky=tk.W, pady=4, padx=(0, 10)
+        )
+        ttk.Label(frm, text=f"otui v{__version__}", style="Path.TLabel").grid(
+            row=2, column=1, sticky=tk.W, pady=4
+        )
+
+        ttk.Label(frm, text=tr(self.lang, "settings_repo"), style="Section.TLabel").grid(
+            row=3, column=0, sticky=tk.W, pady=4, padx=(0, 10)
+        )
+        repo_row = ttk.Frame(frm)
+        repo_row.grid(row=3, column=1, sticky=tk.EW, pady=4)
+        ttk.Label(repo_row, text=REPO_URL, style="Path.TLabel").pack(side=tk.LEFT)
+        ttk.Button(
+            repo_row, text=tr(self.lang, "btn_open_repo"), command=lambda: webbrowser.open(REPO_URL)
+        ).pack(side=tk.RIGHT)
+
+        ttk.Label(frm, text=tr(self.lang, "settings_upstream"), style="Section.TLabel").grid(
+            row=4, column=0, sticky=tk.W, pady=4, padx=(0, 10)
+        )
+        up_row = ttk.Frame(frm)
+        up_row.grid(row=4, column=1, sticky=tk.EW, pady=4)
+        ttk.Label(up_row, text=UPSTREAM_URL, style="Path.TLabel").pack(side=tk.LEFT)
+        ttk.Button(
+            up_row, text=tr(self.lang, "btn_open_upstream"), command=lambda: webbrowser.open(UPSTREAM_URL)
+        ).pack(side=tk.RIGHT)
+
+        ttk.Separator(frm, orient=tk.HORIZONTAL).grid(
+            row=5, column=0, columnspan=2, sticky=tk.EW, pady=10
+        )
+        ttk.Label(
+            frm, text=tr(self.lang, "settings_privacy"), foreground="#666666", font=("SF Pro Text", 10)
+        ).grid(row=6, column=0, columnspan=2, sticky=tk.W, pady=(0, 12))
+
+        btns = ttk.Frame(frm)
+        btns.grid(row=7, column=0, columnspan=2, sticky=tk.E)
+
+        def on_apply() -> None:
+            chosen_code = label_to_code.get(var_lang_label.get(), "ko")
+            self._apply_language(chosen_code)
+            dlg.destroy()
+
+        ttk.Button(btns, text=tr(self.lang, "btn_close"), command=dlg.destroy).pack(side=tk.LEFT, padx=(0, 6))
+        ttk.Button(btns, text=tr(self.lang, "btn_apply"), command=on_apply).pack(side=tk.LEFT)
 
     def _open_schedule_dialog(self) -> None:
         current = load_launchd_schedule()

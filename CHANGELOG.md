@@ -21,6 +21,19 @@
   2. `python3 scripts/build_app.py` (`otui.app` 번들 최신화 — `otui.app/Contents/Resources/app/otui`에 소스 코드가 복사되므로 코드 수정 후 반드시 재빌드 필요)
   3. `plutil -lint otui.app/Contents/Info.plist`
 
+## [0.6.0] - 2026-12-07
+
+### Added
+- **`otui/i18n.py` / `otui/gui.py`**: 앱 내 다국어 지원(한국어·영어·일본어) 및 **설정 / 정보** 창 추가
+  - 창 제목과 설정 창에 현재 버전(`v0.6.0`) 표시
+  - GitHub 저장소(`https://github.com/gmu-d/otui`) 및 원본 [`tfeldmann/organize`](https://github.com/tfeldmann/organize) 바로가기 링크 버튼 추가
+  - 영어·일본어 번역은 Gemini Neon으로 작성되었음을 UI·매뉴얼에 명시
+- **`README.md` / `README.en.md` / `README.ja.md`**: 법적 고지·면책조항·오픈소스 연동·AI 제작 고지·오프라인/무수집 정책·LLM 개인정보 책임 분리를 포함한 3개 국어 README 작성
+- **`tests/test_i18n.py`**: 3개 언어 번역 키 정합성 및 설정 저장 단위 테스트 추가
+
+### Fixed
+- **`tests/test_nl_harness.py` / `docs/code-review-findings.md`**: 추적 파일에 남아 있던 로컬 사용자 경로를 예시 경로(`/Users/example/...`)로 익명화
+
 ## [0.5.0] - 2026-12-07
 
 ### Added

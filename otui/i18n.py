@@ -1,0 +1,347 @@
+"""Internationalization (ko / en / ja) for otui.
+
+English and Japanese translations were created with Gemini Neon.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+
+UI_SETTINGS_PATH = Path.home() / ".config" / "otui" / "ui.json"
+REPO_URL = "https://github.com/gmu-d/otui"
+UPSTREAM_URL = "https://github.com/tfeldmann/organize"
+
+SUPPORTED_LANGUAGES: list[tuple[str, str]] = [
+    ("ko", "한국어 (Korean)"),
+    ("en", "English (by Gemini Neon)"),
+    ("ja", "日本語 (by Gemini Neon)"),
+]
+
+TRANSLATIONS: dict[str, dict[str, str]] = {
+    "ko": {
+        "config_file": "설정 파일:",
+        "btn_open": "열기...",
+        "btn_save_as": "다른 이름으로 저장",
+        "btn_save": "저장 (⌘S)",
+        "btn_check": "문법 검사",
+        "btn_sim": "시뮬레이션",
+        "btn_run": "실제 실행",
+        "sched_on": "자동 실행: ON",
+        "sched_off": "자동 실행: OFF",
+        "btn_app_settings": "설정 / 정보",
+        "nl_label": "자연어 규칙 생성:",
+        "nl_placeholder": "예: 다운로드에서 7일 지난 dmg 휴지통으로 제거",
+        "nl_mode_local": "로컬 파서 (즉시)",
+        "nl_mode_llm": "LLM 생성 (하네스)",
+        "btn_nl_go": "규칙 생성",
+        "rules_count": "규칙 ({n})",
+        "btn_new_rule": "+ 새 규칙",
+        "btn_on_off": "ON/OFF",
+        "btn_duplicate": "복제",
+        "btn_delete": "삭제",
+        "tab_form": "규칙 편집기",
+        "tab_raw": "전체 YAML",
+        "tab_manual": "사용 매뉴얼",
+        "console_title": "실행 출력 콘솔",
+        "btn_clear_console": "출력 지우기",
+        "chk_enabled": "규칙 활성화 (enabled)",
+        "chk_subfolders": "하위 폴더 포함 (subfolders)",
+        "lbl_rule_name": "규칙 이름:",
+        "lbl_tags": "태그 (쉼표 구분):",
+        "lbl_targets": "대상 타입:",
+        "lbl_filter_mode": "필터 모드:",
+        "lbl_locations": "감시 폴더 (locations, 한 줄에 하나)",
+        "btn_add_folder": "+ 폴더 선택...",
+        "lbl_filters": "필터 (filters YAML)",
+        "lbl_actions": "액션 (actions YAML)",
+        "lbl_raw_yaml": "config.yaml 전체 원문",
+        "btn_apply_raw": "YAML 변경사항 반영",
+        "lbl_recipes": "예제 규칙 바로 추가:",
+        "settings_title": "앱 설정 및 정보",
+        "settings_lang": "표시 언어:",
+        "settings_lang_note": "※ 영어 및 일본어 번역은 Gemini Neon을 통해 작성되었습니다.",
+        "settings_version": "현재 버전:",
+        "settings_repo": "GitHub 리포지토리:",
+        "settings_upstream": "연동 원본 프로젝트:",
+        "settings_privacy": (
+            "• 기본 기능(편집·로컬 파서·실행·launchd)은 100% 오프라인으로 동작하며\n"
+            "  어떠한 개인정보도 수집하거나 외부로 전송하지 않습니다.\n"
+            "• LLM 기능 사용 시 전송되는 프롬프트와 관련된 개인정보 처리는\n"
+            "  사용자와 선택한 LLM 서버 제공자 간의 책임이며 이 앱은 무관합니다."
+        ),
+        "btn_open_repo": "GitHub 저장소 열기",
+        "btn_open_upstream": "tfeldmann/organize 열기",
+        "btn_close": "닫기",
+        "btn_apply": "적용",
+        "lang_applied": "언어가 변경되었습니다.",
+    },
+    "en": {
+        "config_file": "Config:",
+        "btn_open": "Open...",
+        "btn_save_as": "Save As...",
+        "btn_save": "Save (⌘S)",
+        "btn_check": "Check",
+        "btn_sim": "Simulate",
+        "btn_run": "Run",
+        "sched_on": "Auto-Run: ON",
+        "sched_off": "Auto-Run: OFF",
+        "btn_app_settings": "Settings / About",
+        "nl_label": "Natural Language Rule:",
+        "nl_placeholder": "e.g., move dmg files older than 7 days in Downloads to trash",
+        "nl_mode_local": "Local Parser (Instant)",
+        "nl_mode_llm": "LLM (With Harness)",
+        "btn_nl_go": "Generate",
+        "rules_count": "Rules ({n})",
+        "btn_new_rule": "+ New Rule",
+        "btn_on_off": "ON/OFF",
+        "btn_duplicate": "Clone",
+        "btn_delete": "Delete",
+        "tab_form": "Rule Editor",
+        "tab_raw": "Full YAML",
+        "tab_manual": "Manual",
+        "console_title": "Output Console",
+        "btn_clear_console": "Clear",
+        "chk_enabled": "Enable rule (enabled)",
+        "chk_subfolders": "Include subfolders (subfolders)",
+        "lbl_rule_name": "Rule Name:",
+        "lbl_tags": "Tags (comma-separated):",
+        "lbl_targets": "Targets:",
+        "lbl_filter_mode": "Filter Mode:",
+        "lbl_locations": "Watched Folders (locations, one per line)",
+        "btn_add_folder": "+ Choose Folder...",
+        "lbl_filters": "Filters (YAML)",
+        "lbl_actions": "Actions (YAML)",
+        "lbl_raw_yaml": "Full config.yaml Source",
+        "btn_apply_raw": "Apply YAML",
+        "lbl_recipes": "Quick Sample Rules:",
+        "settings_title": "Settings & About",
+        "settings_lang": "Display Language:",
+        "settings_lang_note": "* English and Japanese translations were created with Gemini Neon.",
+        "settings_version": "Current Version:",
+        "settings_repo": "GitHub Repository:",
+        "settings_upstream": "Upstream Engine:",
+        "settings_privacy": (
+            "• Core features (editor, local parser, organize runner, launchd) run 100% offline\n"
+            "  and collect or transmit zero personal data.\n"
+            "• When using the optional LLM feature, any privacy or data handling matter is\n"
+            "  strictly between you and your chosen LLM provider; otui assumes no responsibility."
+        ),
+        "btn_open_repo": "Open GitHub Repo",
+        "btn_open_upstream": "Open tfeldmann/organize",
+        "btn_close": "Close",
+        "btn_apply": "Apply",
+        "lang_applied": "Display language updated.",
+    },
+    "ja": {
+        "config_file": "設定ファイル:",
+        "btn_open": "開く...",
+        "btn_save_as": "別名で保存...",
+        "btn_save": "保存 (⌘S)",
+        "btn_check": "構文チェック",
+        "btn_sim": "シミュレーション",
+        "btn_run": "実行",
+        "sched_on": "自動実行: ON",
+        "sched_off": "自動実行: OFF",
+        "btn_app_settings": "設定 / 情報",
+        "nl_label": "自然言語ルール作成:",
+        "nl_placeholder": "例: Downloads の 7日以上前の dmg ファイルをゴミ箱へ移動",
+        "nl_mode_local": "ローカル解析 (即時)",
+        "nl_mode_llm": "LLM 生成 (ハーネス)",
+        "btn_nl_go": "ルール生成",
+        "rules_count": "ルール ({n})",
+        "btn_new_rule": "+ 新規ルール",
+        "btn_on_off": "ON/OFF",
+        "btn_duplicate": "複製",
+        "btn_delete": "削除",
+        "tab_form": "ルール編集",
+        "tab_raw": "YAML 全体",
+        "tab_manual": "マニュアル",
+        "console_title": "実行コンソール",
+        "btn_clear_console": "クリア",
+        "chk_enabled": "ルールを有効化 (enabled)",
+        "chk_subfolders": "サブフォルダを含む (subfolders)",
+        "lbl_rule_name": "ルール名:",
+        "lbl_tags": "タグ (カンマ区切り):",
+        "lbl_targets": "対象タイプ:",
+        "lbl_filter_mode": "フィルター結合:",
+        "lbl_locations": "監視フォルダ (locations・1行に1つ)",
+        "btn_add_folder": "+ フォルダ選択...",
+        "lbl_filters": "フィルター (filters YAML)",
+        "lbl_actions": "アクション (actions YAML)",
+        "lbl_raw_yaml": "config.yaml 全体ソース",
+        "btn_apply_raw": "YAML を反映",
+        "lbl_recipes": "サンプルルールをすぐ追加:",
+        "settings_title": "アプリ設定とバージョン情報",
+        "settings_lang": "表示言語:",
+        "settings_lang_note": "※ 英語および日本語の翻訳は Gemini Neon により作成されました。",
+        "settings_version": "現在のバージョン:",
+        "settings_repo": "GitHub リポジトリ:",
+        "settings_upstream": "連携元の本体プロジェクト:",
+        "settings_privacy": (
+            "• 基本機能（編集・ローカル解析・実行・launchd）は完全にオフラインで動作し、\n"
+            "  個人情報の収集や外部送信は一切行いません。\n"
+            "• LLM 機能を利用する際のプライバシーやデータ取り扱いは利用者と選択した\n"
+            "  LLM サーバー提供者との間の問題であり、本アプリは一切関与しません。"
+        ),
+        "btn_open_repo": "GitHub リポジトリを開く",
+        "btn_open_upstream": "tfeldmann/organize を開く",
+        "btn_close": "閉じる",
+        "btn_apply": "適用",
+        "lang_applied": "表示言語を変更しました。",
+    },
+}
+
+MANUAL_TEXT: dict[str, str] = {
+    "ko": """[otui 한글 사용 매뉴얼 — organize v3 기준]
+
+1. 기본 사용 순서
+  ① 왼쪽 상단 [+ 새 규칙] 버튼으로 규칙을 추가하거나, 상단의 [예제 규칙 바로 추가] 버튼을 누릅니다.
+  ② [규칙 편집기] 탭에서 감시 폴더(locations), 필터(filters), 액션(actions)을 설정합니다.
+  ③ 상단 [시뮬레이션] 버튼을 눌러 실제 파일이 어떻게 처리될지 안전하게 먼저 확인합니다.
+     (시뮬레이션은 파일을 실제로 옮기거나 지우지 않습니다.)
+  ④ 결과가 의도한 대로 맞으면 [실제 실행] 버튼을 눌러 적용합니다.
+  ⑤ 저장(⌘S) 시 기존 config.yaml은 같은 폴더에 config.yaml.bak으로 자동 백업됩니다.
+
+2. 대표 예제: 다운받은 지 7일 지난 .dmg 파일 제거
+  - 감시 폴더(locations): ~/Downloads
+  - 필터 모드(filter_mode): all
+  - 필터(filters):
+      - extension: dmg
+      - lastmodified:
+          days: 7
+          mode: older
+  - 액션(actions):
+      - trash          # 휴지통으로 이동 (안전, 추천)
+
+3. 자주 쓰는 필터 (filters)
+  - extension: pdf              # 단일 확장자 또는 [pdf, dmg, zip]
+  - name: {startswith: Screenshot}
+  - lastmodified / created: {days: 7, mode: older}
+  - size: "> 100MB"
+  - filecontent: '정규식'       # PDF/DOCX/TXT 내용 추출
+  - duplicate / empty
+
+4. 자주 쓰는 액션 (actions)
+  - move / copy: {dest: ~/Downloads/Sorted/, on_conflict: rename_new}
+  - rename: "{path.stem}_backup{path.suffix}"
+  - trash (휴지통) / delete (영구 삭제, 주의)
+  - macos_tags: ["정리됨"] / echo
+
+5. 오프라인·개인정보 안내
+  - 기본 기능은 100% 오프라인으로 동작하며 어떠한 데이터도 수집·전송하지 않습니다.
+  - LLM 생성 기능 사용 시 프롬프트 전송 및 개인정보 처리는 사용자와 선택한 LLM 제공자 간의 책임입니다.
+""",
+    "en": """[otui User Manual — organize v3]
+(English translation created with Gemini Neon)
+
+1. Quick Workflow
+  1) Click [+ New Rule] on the left or pick a sample rule above.
+  2) Configure watched folders (locations), filters, and actions in [Rule Editor].
+  3) Always click [Simulate] first to preview changes safely without touching files.
+  4) Click [Run] when the simulation output matches your expectations.
+  5) Saving (⌘S) automatically creates a config.yaml.bak backup in the same folder.
+
+2. Example: Trash .dmg files older than 7 days in Downloads
+  - locations: ~/Downloads
+  - filter_mode: all
+  - filters:
+      - extension: dmg
+      - lastmodified:
+          days: 7
+          mode: older
+  - actions:
+      - trash          # Moves to macOS Trash (recommended)
+
+3. Common Filters
+  - extension: pdf  (or [pdf, dmg, zip])
+  - name: {startswith: Screenshot}
+  - lastmodified / created: {days: 7, mode: older}
+  - size: "> 100MB"
+  - filecontent: 'regex'   # Extract text from PDF/DOCX/TXT
+  - duplicate / empty
+
+4. Common Actions
+  - move / copy: {dest: ~/Downloads/Sorted/, on_conflict: rename_new}
+  - rename: "{path.stem}_backup{path.suffix}"
+  - trash / delete (permanent — use with caution)
+  - macos_tags: ["Organized"] / echo
+
+5. Offline & Privacy
+  - All core features operate 100% offline with zero telemetry or data collection.
+  - If you enable the optional LLM feature, data handling is solely between you and your chosen LLM provider.
+""",
+    "ja": """[otui ユーザーマニュアル — organize v3 対応]
+（日本語翻訳は Gemini Neon により作成されました）
+
+1. 基本的な使い方
+  ① 左上の [+ 新規ルール] または上のサンプルルール追加ボタンからルールを作成します。
+  ② [ルール編集] タブで監視フォルダ (locations)、フィルター (filters)、アクション (actions) を設定します。
+  ③ 必ず最初に [シミュレーション] を実行し、ファイルがどう処理されるか安全に確認してください。
+  ④ 結果に問題がなければ [実行] を押して適用します。
+  ⑤ 保存 (⌘S) 時に既存の config.yaml は config.yaml.bak として自動バックアップされます。
+
+2. 代表例: ダウンロードから7日以上経過した .dmg ファイルをゴミ箱へ移動
+  - locations: ~/Downloads
+  - filter_mode: all
+  - filters:
+      - extension: dmg
+      - lastmodified:
+          days: 7
+          mode: older
+  - actions:
+      - trash          # macOS のゴミ箱へ移動（安全・推奨）
+
+3. よく使うフィルター (filters)
+  - extension: pdf （または [pdf, dmg, zip]）
+  - name: {startswith: Screenshot}
+  - lastmodified / created: {days: 7, mode: older}
+  - size: "> 100MB"
+  - filecontent: '正規表現'  # PDF/DOCX/TXT 本文の抽出
+  - duplicate / empty
+
+4. よく使うアクション (actions)
+  - move / copy: {dest: ~/Downloads/Sorted/, on_conflict: rename_new}
+  - rename: "{path.stem}_backup{path.suffix}"
+  - trash（ゴミ箱） / delete（完全削除・注意）
+  - macos_tags: ["整理済み"] / echo
+
+5. オフライン動作とプライバシー
+  - 基本機能は100%オフラインで動作し、個人情報の収集や外部送信は一切行いません。
+  - LLM 機能を使用する場合のプライバシー管理は利用者と選択した LLM 提供者との間の責任となります。
+""",
+}
+
+
+def tr(lang: str, key: str, **kwargs: object) -> str:
+    table = TRANSLATIONS.get(lang, TRANSLATIONS["ko"])
+    text = table.get(key, TRANSLATIONS["ko"].get(key, key))
+    return text.format(**kwargs) if kwargs else text
+
+
+def get_manual(lang: str) -> str:
+    return MANUAL_TEXT.get(lang, MANUAL_TEXT["ko"])
+
+
+def load_language(path: Path = UI_SETTINGS_PATH) -> str:
+    if not path.exists():
+        return "ko"
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        lang = str(raw.get("language", "ko"))
+        return lang if lang in TRANSLATIONS else "ko"
+    except Exception:
+        return "ko"
+
+
+def save_language(lang: str, path: Path = UI_SETTINGS_PATH) -> None:
+    if lang not in TRANSLATIONS:
+        lang = "ko"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = path.with_name(path.name + ".tmp")
+    try:
+        tmp_path.write_text(json.dumps({"language": lang}, ensure_ascii=False, indent=2), encoding="utf-8")
+        os.replace(tmp_path, path)
+    finally:
+        tmp_path.unlink(missing_ok=True)
