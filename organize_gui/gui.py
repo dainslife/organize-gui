@@ -1058,7 +1058,7 @@ class OrganizeGUI(tk.Tk):
             else:
                 key_note = f"Falls back to {env_name}." if self.lang == "en" else (f"空欄時は環境変数 {env_name} を使用します。" if self.lang == "ja" else f"키를 비워 두면 환경변수 {env_name}를 자동으로 사용합니다.")
             var_hint.set(
-                f"~/.config/otui/settings.json (chmod 600)\n"
+                f"~/.config/organize-gui/settings.json (chmod 600)\n"
                 f"{key_note}\n"
                 f"Default: {meta['default_base_url']}"
             )

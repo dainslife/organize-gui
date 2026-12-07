@@ -2,11 +2,71 @@
 
 from __future__ import annotations
 
+import os
 import tempfile
 import unittest
 from pathlib import Path
 
 from organize_gui.config import load_config, normalize_rule, save_config
+
+
+class MigratedConfigPathTest(unittest.TestCase):
+    """One-shot migration of ~/.config/otui files into ~/.config/organize-gui."""
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.base = Path(self._tmp.name)
+        self.new_home = self.base / "new"
+        self.legacy_home = self.base / "old"
+
+    def test_returns_new_path_without_legacy(self) -> None:
+        from organize_gui.config import migrated_config_path
+
+        p = migrated_config_path(
+            "settings.json", config_home=self.new_home, legacy_dir=self.legacy_home
+        )
+        self.assertEqual(p, self.new_home / "settings.json")
+        self.assertFalse(p.exists())
+
+    def test_copies_legacy_when_new_absent(self) -> None:
+        from organize_gui.config import migrated_config_path
+
+        self.legacy_home.mkdir(parents=True)
+        legacy_file = self.legacy_home / "settings.json"
+        legacy_file.write_text('{"api_key": "secret"}', encoding="utf-8")
+        os.chmod(legacy_file, 0o600)
+
+        p = migrated_config_path(
+            "settings.json", config_home=self.new_home, legacy_dir=self.legacy_home
+        )
+        self.assertTrue(p.exists())
+        self.assertEqual(p.read_text(encoding="utf-8"), '{"api_key": "secret"}')
+        self.assertEqual(os.stat(p).st_mode & 0o777, 0o600)
+        # legacy original is preserved (copy, not move)
+        self.assertTrue(legacy_file.exists())
+
+    def test_does_not_overwrite_existing(self) -> None:
+        from organize_gui.config import migrated_config_path
+
+        self.legacy_home.mkdir(parents=True)
+        (self.legacy_home / "settings.json").write_text("OLD", encoding="utf-8")
+        self.new_home.mkdir(parents=True)
+        (self.new_home / "settings.json").write_text("NEW", encoding="utf-8")
+
+        p = migrated_config_path(
+            "settings.json", config_home=self.new_home, legacy_dir=self.legacy_home
+        )
+        self.assertEqual(p.read_text(encoding="utf-8"), "NEW")
+
+    def test_missing_legacy_is_noop(self) -> None:
+        from organize_gui.config import migrated_config_path
+
+        p = migrated_config_path(
+            "ui.json", config_home=self.new_home, legacy_dir=self.legacy_home
+        )
+        self.assertEqual(p, self.new_home / "ui.json")
+        self.assertFalse(self.new_home.exists())  # no dirs created when not copying
 
 
 class TestConfig(unittest.TestCase):

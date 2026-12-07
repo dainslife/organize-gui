@@ -53,6 +53,31 @@ class CommandResult:
         return "\n".join(parts) if parts else "(출력 없음)"
 
 
+def migrated_config_path(
+    filename: str,
+    *,
+    config_home: Path | None = None,
+    legacy_dir: Path | None = None,
+) -> Path:
+    """Return the organize-gui settings path, migrating legacy otui files once.
+
+    ~/.config/organize-gui/<filename> is the new location. If it does not exist
+    yet and ~/.config/otui/<filename> does (pre-rename install), copy the legacy
+    file into place (original preserved) with mode 0o600. Never overwrites an
+    existing new-path file and never raises on a missing legacy file.
+    """
+    home = Path.home()
+    new_dir = config_home if config_home is not None else home / ".config" / "organize-gui"
+    legacy = legacy_dir if legacy_dir is not None else home / ".config" / "otui"
+    new_path = new_dir / filename
+    legacy_path = legacy / filename
+    if not new_path.exists() and legacy_path.is_file():
+        new_dir.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(legacy_path, new_path)
+        new_path.chmod(0o600)
+    return new_path
+
+
 def subprocess_env(base: dict[str, str] | None = None) -> dict[str, str]:
     """Environment for organize subprocesses, with PYTHON* vars stripped.
 

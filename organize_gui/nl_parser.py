@@ -14,13 +14,14 @@ from pathlib import Path
 from typing import Any
 
 from organize_gui import __version__
+from organize_gui.config import migrated_config_path
 from organize_gui.harness import (
     ORGANIZE_V3_SYSTEM_PROMPT,
     sanitize_and_validate_rule,
     validate_with_organize_cli,
 )
 
-SETTINGS_PATH = Path.home() / ".config" / "otui" / "settings.json"
+SETTINGS_PATH = migrated_config_path("settings.json")
 _OPENCODE_SESSION_ID = f"organize-gui-{uuid.uuid4().hex[:12]}"
 
 PROVIDER_CATALOG: dict[str, dict[str, Any]] = {

@@ -9,7 +9,9 @@ import json
 import os
 from pathlib import Path
 
-UI_SETTINGS_PATH = Path.home() / ".config" / "otui" / "ui.json"
+from organize_gui.config import migrated_config_path
+
+UI_SETTINGS_PATH = migrated_config_path("ui.json")
 REPO_URL = "https://github.com/gmu-d/organize-gui"
 UPSTREAM_URL = "https://github.com/tfeldmann/organize"
 
