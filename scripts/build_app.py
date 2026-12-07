@@ -1,4 +1,4 @@
-"""Build a self-contained macOS .app bundle (otui.app) with a native .icns icon."""
+"""Build a self-contained macOS .app bundle (Organize GUI.app) with a native .icns icon."""
 
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ if str(ROOT) not in sys.path:
 
 from organize_gui import __version__  # noqa: E402  (single source of truth for the version)
 
-APP_NAME = "otui"
+APP_NAME = "Organize GUI"
 APP_BUNDLE = ROOT / f"{APP_NAME}.app"
 VERSION = __version__
 
@@ -49,7 +49,7 @@ def _write_png(path: Path, width: int, height: int, rgba_rows: list[bytes]) -> N
 
 
 def _render_icon_png(path: Path, size: int = 512) -> None:
-    """Render a crisp macOS squircle-style icon for otui."""
+    """Render a crisp macOS squircle-style icon for organize-gui."""
     rows: list[bytes] = []
     pad = size * 0.08
     inner = size - 2 * pad
@@ -146,10 +146,10 @@ def build_app() -> Path:
     macos_dir.mkdir(parents=True)
     resources_dir.mkdir(parents=True)
 
-    # Bundle otui source package inside Contents/Resources/app/otui
+    # Bundle organize_gui source package inside Contents/Resources/app/organize_gui
     shutil.copytree(
-        ROOT / "otui",
-        bundled_app_dir / "otui",
+        ROOT / "organize_gui",
+        bundled_app_dir / "organize_gui",
         ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "*.pyo"),
     )
 
@@ -160,7 +160,7 @@ def build_app() -> Path:
     info_plist = {
         "CFBundleName": APP_NAME,
         "CFBundleDisplayName": APP_NAME,
-        "CFBundleIdentifier": "dev.otui.app",
+        "CFBundleIdentifier": "dev.organizegui.app",
         "CFBundleVersion": VERSION,
         "CFBundleShortVersionString": VERSION,
         "CFBundleExecutable": APP_NAME,
@@ -179,7 +179,7 @@ def build_app() -> Path:
     with (contents / "Info.plist").open("wb") as fp:
         plistlib.dump(info_plist, fp)
 
-    # Build native Mach-O launcher (shows 'otui' instead of 'Python' in menu bar/Dock)
+    # Build native Mach-O launcher (shows 'Organize GUI' instead of 'Python' in menu bar/Dock)
     launcher = macos_dir / APP_NAME
     if not _compile_macho_launcher(launcher):
         _write_shell_launcher(launcher, sys.executable)
@@ -188,7 +188,7 @@ def build_app() -> Path:
 
 
 def _compile_macho_launcher(launcher: Path) -> bool:
-    """Compile a tiny C Mach-O binary embedding libpython so macOS displays 'otui'."""
+    """Compile a tiny C Mach-O binary embedding libpython so macOS displays 'Organize GUI'."""
     if sys.platform != "darwin":
         return False
     clang = shutil.which("clang") or "/usr/bin/clang"
@@ -252,7 +252,7 @@ int main(int argc, char **argv) {
         exe_real[sizeof(exe_real) - 1] = '\0';
     }
 
-    /* Contents/MacOS/otui -> Contents -> app_dir */
+    /* Contents/MacOS/<executable> -> Contents -> app_dir */
     char *macos_dir = dirname(exe_real);
     char *contents_dir = dirname(macos_dir);
     char res_app[PATH_MAX];
@@ -271,7 +271,7 @@ int main(int argc, char **argv) {
             char log_file[PATH_MAX];
             snprintf(log_dir, sizeof(log_dir), "%s/Library/Logs", home);
             ensure_dir(log_dir);
-            snprintf(log_file, sizeof(log_file), "%s/otui.log", log_dir);
+            snprintf(log_file, sizeof(log_file), "%s/organize-gui.log", log_dir);
             freopen(log_file, "a", stderr);
         }
     }
@@ -279,7 +279,7 @@ int main(int argc, char **argv) {
     setenv("PYTHONHOME", PY_PREFIX, 1);
     prepend_env_path("PYTHONPATH", res_app);
 
-    /* Build arguments: [argv[0], "-m", "otui", ...] */
+    /* Build arguments: [argv[0], "-m", "organize_gui", ...] */
     int max_args = argc + 4;
     wchar_t **wargv = (wchar_t **)calloc((size_t)max_args, sizeof(wchar_t *));
     if (!wargv) return 1;
@@ -287,7 +287,7 @@ int main(int argc, char **argv) {
     int py_argc = 0;
     wargv[py_argc++] = Py_DecodeLocale(exe_real, NULL);
     wargv[py_argc++] = Py_DecodeLocale("-m", NULL);
-    wargv[py_argc++] = Py_DecodeLocale("otui", NULL);
+    wargv[py_argc++] = Py_DecodeLocale("organize_gui", NULL);
 
     if (argc >= 2) {
         struct stat st;
@@ -344,7 +344,7 @@ if [ ! -x "$PYTHON_BIN" ]; then
   fi
 fi
 
-LOG_FILE="$HOME/Library/Logs/otui.log"
+LOG_FILE="$HOME/Library/Logs/organize-gui.log"
 mkdir -p "$(dirname "$LOG_FILE")"
 
 if [ "$#" -ge 1 ] && [ -f "$1" ]; then

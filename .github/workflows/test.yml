@@ -31,5 +31,5 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           python scripts/build_app.py
-          plutil -lint otui.app/Contents/Info.plist
-          python -m otui --version
+          plutil -lint "Organize GUI.app/Contents/Info.plist"
+          python -m organize_gui --version
