@@ -15,9 +15,14 @@ import zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from otui import __version__  # noqa: E402  (single source of truth for the version)
+
 APP_NAME = "otui"
 APP_BUNDLE = ROOT / f"{APP_NAME}.app"
-VERSION = "0.4.0"
+VERSION = __version__
 
 
 def _write_png(path: Path, width: int, height: int, rgba_rows: list[bytes]) -> None:

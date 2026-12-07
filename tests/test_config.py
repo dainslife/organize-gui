@@ -46,6 +46,9 @@ class TestConfig(unittest.TestCase):
         self.assertTrue(rule["enabled"])
         self.assertEqual(rule["filters"], [])
         self.assertEqual(rule["actions"], [])
+        # The deprecated key must not survive normalization: it is an invalid
+        # organize v3 key that otui's own harness rejects.
+        self.assertNotIn("folders", rule)
 
 
 if __name__ == "__main__":

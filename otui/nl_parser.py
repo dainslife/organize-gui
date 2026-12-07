@@ -86,11 +86,16 @@ def save_llm_settings(settings: LLMSettings, path: Path = SETTINGS_PATH) -> None
         "model": settings.model.strip() or DEFAULT_MODELS.get(settings.provider, ""),
         "base_url": settings.base_url.strip(),
     }
-    path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    # Atomic + permission-safe write: the temp file is created 0o600 from the
+    # start (never world-readable), then atomically replaces the target.
+    tmp_path = path.with_name(path.name + ".tmp")
     try:
-        os.chmod(path, 0o600)
-    except OSError:
-        pass
+        fd = os.open(tmp_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as fp:
+            fp.write(json.dumps(payload, ensure_ascii=False, indent=2))
+        os.replace(tmp_path, path)
+    finally:
+        tmp_path.unlink(missing_ok=True)
 
 
 def parse_local_nl(prompt: str) -> ParseResult:
@@ -107,18 +112,25 @@ def parse_local_nl(prompt: str) -> ParseResult:
     actions: list[Any] = []
 
     # 1. Detect explicit destination path (e.g., "~/Desktop/Screenshots로 이동")
-    explicit_paths = re.findall(r"(~\/[^\s,\"'으로로에]+|\/[A-Za-z0-9._\-\/]+)", text)
+    # Absolute paths need >= 2 segments with a 2+ char first segment so that
+    # phrases like "24/7" or "5/2" are not mistaken for filesystem paths.
+    abs_path_pattern = r"\/[A-Za-z0-9._\-]{2,}(?:\/[A-Za-z0-9._\-]+)*"
+    explicit_paths = re.findall(r"(~\/[^\s,\"'으로에]+|" + abs_path_pattern + r")", text)
     dest_path: str | None = None
     source_locations: list[str] = []
 
     dest_match = re.search(
-        r"(~\/[^\s,\"']+?)\s*(?:으?로\s*(?:이동|옮|복사|정리))", text
+        r"(?:(~\/[^\s,\"']+?)\s*으?로\s*(?:이동|옮|복사|정리)"
+        r"|\b(?:to|into)\s+(~\/[^\s,\"']+|" + abs_path_pattern + r"))",
+        text,
     )
     if dest_match:
-        dest_path = dest_match.group(1).rstrip("/") + "/"
+        # group(1) = Korean "~path 로/으로 <verb>", group(2) = English "to|into ~path"
+        dest_path = (dest_match.group(1) or dest_match.group(2)).rstrip("/") + "/"
 
     # Map Korean/English folder aliases for source locations (excluding the destination path text)
-    source_text = text.replace(dest_match.group(1), "") if dest_match else text
+    matched_dest = (dest_match.group(1) or dest_match.group(2)) if dest_match else None
+    source_text = text.replace(matched_dest, "") if matched_dest else text
     source_lower = source_text.lower()
     folder_aliases = [
         (["다운로드", "다운받은", "downloads"], "~/Downloads"),
@@ -207,7 +219,7 @@ def parse_local_nl(prompt: str) -> ParseResult:
 
     if any(k in lower for k in ("중복", "duplicate")):
         filters.append("duplicate")
-    if any(k in lower for k in ("빈 파일", "비어있는", "empty")):
+    if any(k in lower for k in ("빈 파일", "빈 폴더", "빈폴더", "비어있는", "empty")):
         filters.append("empty")
 
     # 6. Action detection
@@ -289,10 +301,10 @@ def _call_llm_provider(settings: LLMSettings, messages: list[dict[str, str]]) ->
         )
 
     if provider == "gemini":
-        url = (
-            f"https://generativelanguage.googleapis.com/v1beta/models/"
-            f"{model}:generateContent?key={api_key}"
-        )
+        # Send the key via header instead of the URL query string so it never
+        # lands in proxy/server access logs.
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+        headers = {"x-goog-api-key": api_key}
         contents = []
         for m in messages:
             if m["role"] == "system":
@@ -304,7 +316,7 @@ def _call_llm_provider(settings: LLMSettings, messages: list[dict[str, str]]) ->
             "contents": contents,
             "generationConfig": {"temperature": 0.1},
         }
-        data = _http_post_json(url, {}, payload)
+        data = _http_post_json(url, headers, payload)
         return data["candidates"][0]["content"]["parts"][0]["text"]
 
     if provider in {"openai", "openai_compat"}:

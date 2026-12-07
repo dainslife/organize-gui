@@ -16,7 +16,7 @@ from otui.config import (
     COMMON_ACTIONS,
     COMMON_FILTERS,
     dump_yaml,
-    load_config,
+    load_config_safely,
     normalize_rule,
     run_organize_command,
     save_config,
@@ -42,18 +42,21 @@ class OrganizeTUI:
     def __init__(self, stdscr: curses.window, config_path: Path) -> None:
         self.stdscr = stdscr
         self.config_path = config_path
-        self.data, self.file_existed = load_config(config_path)
+        self.data, self.file_existed, load_error = load_config_safely(config_path)
         self.selected = 0
         self.dirty = not self.file_existed
         self.right_mode = "rule"  # "rule" | "output"
         self.output_title = ""
         self.output_lines: list[str] = []
         self.scroll = 0
-        self.status_msg = (
-            f"불러옴: {config_path}"
-            if self.file_existed
-            else f"새 설정 준비됨 (저장 시 생성): {config_path}"
-        )
+        if load_error:
+            self.status_msg = (
+                f"⚠ 설정 파일 오류({load_error}) — 새 시작 설정으로 진행. 저장 시 .bak 백업 후 기록됨"
+            )
+        elif self.file_existed:
+            self.status_msg = f"불러옴: {config_path}"
+        else:
+            self.status_msg = f"새 설정 준비됨 (저장 시 생성): {config_path}"
 
     @property
     def rules(self) -> list[dict[str, Any]]:
@@ -342,7 +345,7 @@ class OrganizeTUI:
                 lines = [
                     "규칙이 비어 있습니다.",
                     "'a'를 눌러 새 규칙을 추가하거나,",
-                    "웹 GUI로 편집하려면 터미널에서 `otui --web`을 실행하세요.",
+                    "GUI(otui.app 또는 `python3 -m otui`)로 열어 시각적으로 편집할 수 있습니다.",
                 ]
 
         max_scroll = max(0, len(lines) - (body_height - 1))

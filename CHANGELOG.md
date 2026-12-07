@@ -21,6 +21,22 @@
   2. `python3 scripts/build_app.py` (`otui.app` 번들 최신화 — `otui.app/Contents/Resources/app/otui`에 소스 코드가 복사되므로 코드 수정 후 반드시 재빌드 필요)
   3. `plutil -lint otui.app/Contents/Info.plist`
 
+## [0.4.1] - 2026-12-07
+
+### Fixed
+- **`otui/nl_parser.py`**: "빈 폴더" 요청이 `empty` 필터 없이 `targets: dirs` 규칙을 만들어 빈 폴더가 아닌 **모든 폴더**를 대상으로 하던 치명적 버그 수정 (`organize sim`으로 실증, 회귀 테스트 추가)
+- **`otui/nl_parser.py`**: 영어 문장(`move ... to ~/X`)에서 목적지가 출발지 목록에 포함되고 파일이 기본 폴더로 이동하던 출발지/목적지 반전 수정. "24/7" 같은 표현이 `/7` 경로로 오탐되던 문제도 함께 수정 (영어 절대경로 목적지 지원 추가)
+- **`otui/config.py`**: `normalize_rule`이 구버전 `folders` 키를 제거하지 않아 otui 자체 하네스가 오류로 판정하는 config가 저장되던 문제 수정
+- **`otui/gui.py` / `otui/tui.py`**: 손상된 config.yaml이 있으면 앱이 traceback으로 죽던 문제 수정 — 오류 안내 후 새 시작 설정으로 진행 (저장 시 기존 파일은 `.bak`으로 보존)
+- **`otui/tui.py`**: 존재하지 않는 `otui --web` 안내 문구 제거. `pyproject.toml`/`otui/__init__.py`의 "Web GUI" 설명 수정
+
+### Changed
+- **`otui/config.py`**: `save_config`를 원자적 쓰기(임시 파일 + `os.replace`)로 변경. 오류를 던지지 않는 `load_config_safely` 추가
+- **`otui/gui.py`**: 로컬 자연어 파싱도 백그라운드 스레드로 실행 (`organize check` 서브프로세스가 UI를 막지 않음)
+- **`otui/nl_parser.py`**: Gemini API 키를 URL 쿼리 대신 `x-goog-api-key` 헤더로 전송. `settings.json`을 0o600 선-적용 + 원자적 쓰기로 저장
+- **`scripts/build_app.py` / `pyproject.toml`**: 버전을 `otui.__version__` 단일 소스로 정리 (dynamic version)
+- **`otui/harness.py`**: 시스템 프롬프트의 허용 키 목록에 `max_depth`, `system_files` 추가 (검증기 화이트리스트와 일치)
+
 ## [0.4.0] - 2026-12-07
 
 ### Added

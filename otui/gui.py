@@ -16,6 +16,7 @@ from otui.config import (
     COMMON_FILTERS,
     dump_yaml,
     load_config,
+    load_config_safely,
     normalize_rule,
     run_organize_command,
     save_config,
@@ -155,7 +156,7 @@ class OrganizeGUI(tk.Tk):
         self.minsize(900, 600)
 
         self.config_path = config_path
-        self.data, self.file_existed = load_config(config_path)
+        self.data, self.file_existed, self.load_error = load_config_safely(config_path)
         self.data["rules"] = [normalize_rule(r) for r in self.data.get("rules", [])]
         self.selected_index: int | None = 0 if self.data["rules"] else None
         self.dirty = not self.file_existed
@@ -170,6 +171,13 @@ class OrganizeGUI(tk.Tk):
         self._load_selected_rule_to_form()
         self._update_header()
         self.protocol("WM_DELETE_WINDOW", self._on_close)
+        if self.load_error:
+            messagebox.showerror(
+                "설정 파일 오류",
+                "설정 파일을 불러오는 데 실패해 새 시작 설정으로 진행합니다.\n"
+                f"파일: {self.config_path}\n오류: {self.load_error}\n\n"
+                "저장하면 기존 파일이 config.yaml.bak으로 백업된 뒤 새로 기록됩니다.",
+            )
 
     @property
     def rules(self) -> list[dict[str, Any]]:
@@ -884,11 +892,20 @@ class OrganizeGUI(tk.Tk):
 
         use_llm = self.var_nl_mode.get().startswith("LLM")
         if not use_llm:
-            try:
-                result = parse_local_nl(prompt)
-                self._apply_generated_rule(result)
-            except Exception as exc:
-                messagebox.showerror("파싱 오류", str(exc))
+            # Run in a worker thread too: the local parser cross-checks with an
+            # `organize check` subprocess, which must not block the UI thread.
+            self._running_cmd = True
+            self.btn_nl_go.configure(state=tk.DISABLED)
+            self._write_console("로컬 파서로 규칙 생성 중...", title="자연어 규칙 생성 중")
+
+            def worker() -> None:
+                try:
+                    res = parse_local_nl(prompt)
+                    self.after(0, lambda: self._on_nl_done(res, None))
+                except Exception as exc:
+                    self.after(0, lambda e=exc: self._on_nl_done(None, e, "로컬 파서 오류"))
+
+            threading.Thread(target=worker, daemon=True).start()
             return
 
         self._running_cmd = True
@@ -901,18 +918,18 @@ class OrganizeGUI(tk.Tk):
         def worker() -> None:
             try:
                 res = generate_with_llm(prompt, self.llm_settings)
-                self.after(0, lambda: self._on_llm_done(res, None))
+                self.after(0, lambda: self._on_nl_done(res, None))
             except Exception as exc:
-                self.after(0, lambda e=exc: self._on_llm_done(None, e))
+                self.after(0, lambda e=exc: self._on_nl_done(None, e))
 
         threading.Thread(target=worker, daemon=True).start()
 
-    def _on_llm_done(self, result: Any, error: Exception | None) -> None:
+    def _on_nl_done(self, result: Any, error: Exception | None, error_title: str = "LLM 규칙 생성 오류") -> None:
         self._running_cmd = False
         self.btn_nl_go.configure(state=tk.NORMAL)
         if error is not None:
-            self._write_console(str(error), title="LLM 규칙 생성 오류")
-            messagebox.showerror("LLM 규칙 생성 오류", str(error))
+            self._write_console(str(error), title=error_title)
+            messagebox.showerror(error_title, str(error))
             return
         self._apply_generated_rule(result)
 

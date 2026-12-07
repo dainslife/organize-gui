@@ -51,6 +51,35 @@ class TestLocalNLParser(unittest.TestCase):
         self.assertIn({"lastmodified": {"days": 7, "mode": "older"}}, res.rule["filters"])
         self.assertEqual(res.rule["actions"], ["trash"])
 
+    def test_parse_empty_folder_adds_empty_filter(self) -> None:
+        """'빈 폴더' prompts must yield the `empty` filter, not an unfiltered dirs rule.
+
+        Regression: without `empty`, a `targets: dirs` rule matches EVERY folder
+        (verified via `organize sim`), so `trash` would wipe non-empty folders too.
+        """
+        res = parse_local_nl("바탕화면의 빈 폴더들 제거")
+        self.assertEqual(res.rule["targets"], "dirs")
+        self.assertIn("empty", res.rule["filters"])
+        self.assertEqual(res.rule["actions"], ["trash"])
+
+    def test_parse_english_move_to_dest(self) -> None:
+        """English 'to <path>' must become the move destination, never a source.
+
+        Regression: the destination used to leak into `locations` while files
+        were moved to a default folder (source/destination inversion).
+        """
+        res = parse_local_nl("move all png files from downloads to ~/Desktop/Sorted")
+        self.assertEqual(res.rule["locations"], ["~/Downloads"])
+        self.assertEqual(
+            res.rule["actions"],
+            [{"move": {"dest": "~/Desktop/Sorted/", "on_conflict": "rename_new"}}],
+        )
+
+    def test_slash_phrase_not_treated_as_path(self) -> None:
+        """Phrases like '24/7' must not become a source location ('/7')."""
+        res = parse_local_nl("24/7 자동으로 정리해줘")
+        self.assertEqual(res.rule["locations"], ["~/Downloads"])
+
     def test_parse_screenshot_move_and_size(self) -> None:
         res = parse_local_nl("바탕화면의 5MB 이상 png 스크린샷을 ~/Desktop/Screenshots로 이동")
         self.assertEqual(res.rule["locations"], ["~/Desktop"])
