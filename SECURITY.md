@@ -15,8 +15,8 @@ Please include: affected version/commit, reproduction steps, and impact. You can
 
 ## Scope
 
-- `otui` package code, `scripts/build_app.py`, and the macOS bundle launcher.
-- Out of scope: the upstream [`organize` tool](https://github.com/tfeldmann/organize) (report there), and issues requiring a malicious local user (the app stores API keys at `~/.config/otui/settings.json` with `chmod 600`; a local attacker with your user privileges can read them regardless).
+- `organize_gui` package code, `scripts/build_app.py`, and the macOS bundle launcher.
+- Out of scope: the upstream [`organize` tool](https://github.com/tfeldmann/organize) (report there), and issues requiring a malicious local user (the app stores API keys at `~/.config/organize-gui/settings.json` with `chmod 600`; a local attacker with your user privileges can read them regardless).
 
 ## Notes
 

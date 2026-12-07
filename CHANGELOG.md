@@ -1,25 +1,35 @@
 # Changelog & Agent Maintenance Guide
 
-이 문서는 `otui`의 버전별 변경 이력과 **후속 에이전트/개발자가 유지보수할 때 반드시 알아야 할 아키텍처·제약 사항**을 기록합니다.
+이 문서는 `organize-gui`의 버전별 변경 이력과 **후속 에이전트/개발자가 유지보수할 때 반드시 알아야 할 아키텍처·제약 사항**을 기록합니다.
 
 ## Agent Maintenance Notes
 
 - **핵심 설계 원칙**
   - 외부 GUI 프레임워크나 LLM SDK 의존성 없이 **Python 표준 라이브러리(`tkinter`, `curses`, `urllib`, `plistlib`, `zlib`) + `PyYAML`**만으로 동작해야 합니다.
-  - 기본 실행 모드(`otui` / `python3 -m otui` / `otui.app`)는 항상 **네이티브 GUI**이며, 터미널 TUI는 `--tui` 옵션으로만 유지합니다.
-  - LLM이 생성한 YAML은 반드시 `otui/harness.py`의 `sanitize_and_validate_rule()`을 통과해야 하며, `organize` v1/v2 구버전 키(`folders`, `filename`, `filesize`, `{trash: true}` 등)는 v3 문법으로 자동 보정하거나 차단합니다.
+  - 기본 실행 모드(`organize-gui` / `python3 -m organize_gui` / `Organize GUI.app`)는 항상 **네이티브 GUI**이며, 터미널 TUI는 `--tui` 옵션으로만 유지합니다.
+  - LLM이 생성한 YAML은 반드시 `organize_gui/harness.py`의 `sanitize_and_validate_rule()`을 통과해야 하며, `organize` v1/v2 구버전 키(`folders`, `filename`, `filesize`, `{trash: true}` 등)는 v3 문법으로 자동 보정하거나 차단합니다.
 - **모듈 구조**
-  - `otui/config.py`: `organize` 실행 파일 및 `config.yaml` 경로 탐색, YAML 로드/저장(`.bak` 자동 백업), `check`/`sim`/`run` 서브프로세스 래퍼, v3 필터/액션 프리셋 정의
-  - `otui/harness.py`: `organize` v3 문법 화이트리스트(`VALID_RULE_KEYS`, `VALID_FILTERS`, `VALID_ACTIONS`), 시스템 프롬프트(`ORGANIZE_V3_SYSTEM_PROMPT`), 결정론적 검증·자동 보정기, `organize check` 교차 검증
-  - `otui/nl_parser.py`: Cal366 스타일 오프라인 한/영 자연어 파서(`parse_local_nl`), 사용자 API 키 기반 LLM 생성기(`generate_with_llm`, 실패 시 하네스 오류 피드백 기반 1회 자동 재시도), `~/.config/otui/settings.json`(권한 `600`) 설정 관리
-  - `otui/gui.py`: Tkinter/ttk 네이티브 macOS GUI(상단 툴바, 자연어 규칙 생성 바, LLM 설정 모달, 규칙 목록, 규칙 편집기/전체 YAML/한글 사용 매뉴얼 탭, 비동기 실행 콘솔)
-  - `otui/tui.py`: 선택적 `curses` 기반 터미널 TUI (`--tui`)
-  - `otui/cli.py`, `otui/__main__.py`: CLI 진입점
-  - `scripts/build_app.py`: 순수 Python PNG/ICNS 아이콘 생성 + 자체 번들(`Contents/Resources/app/otui`)을 포함한 `otui.app` 빌드 스크립트
+  - `organize_gui/config.py`: `organize` 실행 파일 및 `config.yaml` 경로 탐색, YAML 로드/저장(`.bak` 자동 백업), `check`/`sim`/`run` 서브프로세스 래퍼, v3 필터/액션 프리셋 정의
+  - `organize_gui/harness.py`: `organize` v3 문법 화이트리스트(`VALID_RULE_KEYS`, `VALID_FILTERS`, `VALID_ACTIONS`), 시스템 프롬프트(`ORGANIZE_V3_SYSTEM_PROMPT`), 결정론적 검증·자동 보정기, `organize check` 교차 검증
+  - `organize_gui/nl_parser.py`: Cal366 스타일 오프라인 한/영 자연어 파서(`parse_local_nl`), 사용자 API 키 기반 LLM 생성기(`generate_with_llm`, 실패 시 하네스 오류 피드백 기반 1회 자동 재시도), `~/.config/organize-gui/settings.json`(권한 `600`) 설정 관리
+  - `organize_gui/gui.py`: Tkinter/ttk 네이티브 macOS GUI(상단 툴바, 자연어 규칙 생성 바, LLM 설정 모달, 규칙 목록, 규칙 편집기/전체 YAML/한글 사용 매뉴얼 탭, 비동기 실행 콘솔)
+  - `organize_gui/tui.py`: 선택적 `curses` 기반 터미널 TUI (`--tui`)
+  - `organize_gui/cli.py`, `organize_gui/__main__.py`: CLI 진입점
+  - `scripts/build_app.py`: 순수 Python PNG/ICNS 아이콘 생성 + 자체 번들(`Contents/Resources/app/organize_gui`)을 포함한 `Organize GUI.app` 빌드 스크립트
 - **수정 후 필수 검증 절차**
   1. `python3 -m unittest discover -s tests -v` (전체 단위 테스트 통과 확인)
-  2. `python3 scripts/build_app.py` (`otui.app` 번들 최신화 — `otui.app/Contents/Resources/app/otui`에 소스 코드가 복사되므로 코드 수정 후 반드시 재빌드 필요)
-  3. `plutil -lint otui.app/Contents/Info.plist`
+  2. `python3 scripts/build_app.py` (`Organize GUI.app` 번들 최신화 — `Organize GUI.app/Contents/Resources/app/organize_gui`에 소스 코드가 복사되므로 코드 수정 후 반드시 재빌드 필요)
+  3. `plutil -lint "Organize GUI.app/Contents/Info.plist"`
+
+## [0.8.0] - 2026-12-07
+
+### Changed
+- **프로젝트 리네임**: `otui` → `organize-gui` (Python 패키지 `otui` → `organize_gui`, 앱 번들 `otui.app` → `Organize GUI.app`, launchd 라벨 `dev.otui.organize` → `dev.organizegui.organize`, 저장소 `gmu-d/otui` → `gmu-d/organize-gui`). 이유: TUI가 아닌 GUI 프로젝트이며 `otui` 이름이 선점됨. organize 생태계 검색 co-discovery를 위해 생태계 접두사 컨벤션 채택.
+
+### Added
+- **1회성 마이그레이션**: 첫 실행 시 `~/.config/otui/{settings,ui}.json`을 `~/.config/organize-gui/`로 복사(기존 파일 보존, 새 파일이 이미 있으면 건드리지 않음). launchd 스케줄 재설정 시 구 라벨 `dev.otui.organize`를 정리(bootout 시도 후 구 plist 삭제).
+
+> 참고: 이 엔트리 이전 버전 기록의 `otui/` 경로는 당시 실제 경로이므로 그대로 둡니다.
 
 ## [0.7.0] - 2026-12-07
 

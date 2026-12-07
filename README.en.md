@@ -1,4 +1,4 @@
-# otui
+# organize-gui
 
 [한국어](./README.md) | [English (by Gemini Neon)](./README.en.md) | [日本語 (by Gemini Neon)](./README.ja.md)
 
@@ -9,27 +9,27 @@ A lightweight native macOS GUI and optional TUI companion app built to work with
 
 ## Upstream Project Integration
 
-`otui` is not a standalone file organization engine. It is an independent **companion GUI/TUI frontend** that edits, validates, simulates, runs, and schedules `config.yaml` files for [**tfeldmann/organize**](https://github.com/tfeldmann/organize) (`organize-tool` v3).
+`organize-gui` is not a standalone file organization engine. It is an independent **companion GUI/TUI frontend** that edits, validates, simulates, runs, and schedules `config.yaml` files for [**tfeldmann/organize**](https://github.com/tfeldmann/organize) (`organize-tool` v3).
 
 - This project is **not affiliated with, endorsed by, or maintained by** the original author of `tfeldmann/organize` (Thomas Feldmann).
 - All actual file operations (moving, renaming, trashing, deleting, PDF text extraction, etc.) are executed locally by your installed `organize` CLI.
 
 ## Features
 
-- **Lightweight Native macOS `.app` (`otui.app`)**: Built solely with the Python standard library (`tkinter`/`ttk`, `curses`, `plistlib`, `urllib`) and `PyYAML` — no Electron or heavy GUI runtime. Drag `otui.app` to `/Applications` or the Dock. Current version is displayed in the window title and **Settings / About**.
+- **Lightweight Native macOS `.app` (`Organize GUI.app`)**: Built solely with the Python standard library (`tkinter`/`ttk`, `curses`, `plistlib`, `urllib`) and `PyYAML` — no Electron or heavy GUI runtime. Drag `Organize GUI.app` to `/Applications` or the Dock. Current version is displayed in the window title and **Settings / About**.
 - **Visual Rule Editor & Full YAML View**: Toggle rules `ON/OFF`, reorder, clone, delete, pick watched folders with the native macOS folder dialog, insert `organize` v3 filter/action presets in one click, or edit raw `config.yaml` directly.
 - **Natural Language Rule Generation (Cal366-Style Local Parser + LLM Harness)**:
   - **Local Parser (100% Offline & Free)**: Instantly converts Korean/English sentences into valid `organize` v3 rules without any API key.
-  - **Optional LLM Generator**: Supports Google Gemini, OpenAI, Anthropic Claude, OpenRouter, OpenCode Go, local Ollama, and custom OpenAI-compatible endpoints. Every generated rule is validated and auto-migrated by the `organize` v3 syntax harness (`otui/harness.py`).
-- **macOS Native Background Scheduler (`launchd`)**: Configure interval (`StartInterval`), daily/weekly (`StartCalendarInterval`), or folder-watch (`WatchPaths`) automation via `~/Library/LaunchAgents/dev.otui.organize.plist` — running with **0 MB idle memory** even when `otui.app` is closed.
-- **Multilingual In-App UI & Manual**: Switch between Korean, English, and Japanese live from **Settings / About**, which also provides direct links to this repository (`https://github.com/gmu-d/otui`) and `tfeldmann/organize`.
+  - **Optional LLM Generator**: Supports Google Gemini, OpenAI, Anthropic Claude, OpenRouter, OpenCode Go, local Ollama, and custom OpenAI-compatible endpoints. Every generated rule is validated and auto-migrated by the `organize` v3 syntax harness (`organize_gui/harness.py`).
+- **macOS Native Background Scheduler (`launchd`)**: Configure interval (`StartInterval`), daily/weekly (`StartCalendarInterval`), or folder-watch (`WatchPaths`) automation via `~/Library/LaunchAgents/dev.organizegui.organize.plist` — running with **0 MB idle memory** even when `Organize GUI.app` is closed.
+- **Multilingual In-App UI & Manual**: Switch between Korean, English, and Japanese live from **Settings / About**, which also provides direct links to this repository (`https://github.com/gmu-d/organize-gui`) and `tfeldmann/organize`.
 - **Safety-First Workflow**: Atomic file writes (`os.replace`), automatic `config.yaml.bak` backups on save (`⌘S`), and one-click `Check` → `Simulate` → `Run`.
 
 ## Offline Operation & Privacy Notice
 
-- **100% Offline Core / Zero Data Collection**: All core features (GUI editor, local natural-language parser, `organize` execution, `launchd` scheduler, multilingual UI, local settings) run **entirely offline** on your Mac. `otui` contains no telemetry, analytics, crash reporting, or remote tracking, and **never collects or transmits** your personal data or file paths.
-- **Optional LLM Feature & Third-Party Liability**: If you choose to configure your own API key/endpoint and invoke the LLM rule generator, your natural-language prompt (and any harness-repair retry YAML) is sent directly from your machine to the LLM provider you selected. Any privacy, data retention, model training, billing, or security concerns resulting from LLM usage are **strictly between you and your chosen LLM server provider**; `otui` has no involvement and assumes no responsibility.
-- **Local Storage**: API keys are stored locally in `~/.config/otui/settings.json` (mode `0600`), and UI language preferences are stored in `~/.config/otui/ui.json`.
+- **100% Offline Core / Zero Data Collection**: All core features (GUI editor, local natural-language parser, `organize` execution, `launchd` scheduler, multilingual UI, local settings) run **entirely offline** on your Mac. `organize-gui` contains no telemetry, analytics, crash reporting, or remote tracking, and **never collects or transmits** your personal data or file paths.
+- **Optional LLM Feature & Third-Party Liability**: If you choose to configure your own API key/endpoint and invoke the LLM rule generator, your natural-language prompt (and any harness-repair retry YAML) is sent directly from your machine to the LLM provider you selected. Any privacy, data retention, model training, billing, or security concerns resulting from LLM usage are **strictly between you and your chosen LLM server provider**; `organize-gui` has no involvement and assumes no responsibility.
+- **Local Storage**: API keys are stored locally in `~/.config/organize-gui/settings.json` (mode `0600`), and UI language preferences are stored in `~/.config/organize-gui/ui.json`.
 
 ## Getting Started
 
@@ -40,18 +40,18 @@ uv tool install organize-tool
 pip install organize-tool
 ```
 
-### 2. Build & Run `otui`
+### 2. Build & Run `organize-gui`
 ```bash
 # Build native macOS .app bundle
 python3 scripts/build_app.py
-open otui.app
+open "Organize GUI.app"
 
 # Or run directly from terminal
-python3 -m otui          # Native GUI (default)
-python3 -m otui --tui    # Optional terminal TUI
+python3 -m organize_gui          # Native GUI (default)
+python3 -m organize_gui --tui    # Optional terminal TUI
 ```
 
-> **macOS Gatekeeper Note**: If macOS warns about an *"unidentified developer"* when opening an unsigned `otui.app` downloaded from another machine, **Right-click → Open** in Finder or run `xattr -cr otui.app` once in Terminal.
+> **macOS Gatekeeper Note**: If macOS warns about an *"unidentified developer"* when opening an unsigned `Organize GUI.app` downloaded from another machine, **Right-click → Open** in Finder or run `xattr -cr "Organize GUI.app"` once in Terminal.
 
 ## Open Source & Third-Party Notices
 
@@ -60,7 +60,7 @@ This project integrates with or depends on the following open-source software:
 - [**PyYAML**](https://github.com/yaml/pyyaml) — MIT License
 - **Python Standard Library** — Python Software Foundation License
 
-- **License**: `otui` itself is released under the [MIT License](./LICENSE) — free to use, modify, and redistribute; see [`LICENSE`](./LICENSE) for the full text.
+- **License**: `organize-gui` itself is released under the [MIT License](./LICENSE) — free to use, modify, and redistribute; see [`LICENSE`](./LICENSE) for the full text.
 - **Contributing**: Bug reports and pull requests are welcome. Please make sure `python3 -m unittest discover -s tests` passes before opening a PR. Contributions made with AI agents (Copilot, Claude, Gemini, etc.) are also welcome — review is done by humans.
 - **Security**: Please report vulnerabilities privately following [`SECURITY.md`](./SECURITY.md) instead of opening a public issue.
 
