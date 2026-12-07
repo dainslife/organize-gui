@@ -2,6 +2,8 @@
 
 [한국어](./README.md) | [English (by Gemini Neon)](./README.en.md) | [日本語 (by Gemini Neon)](./README.ja.md)
 
+🌐 공식 사이트: **https://dainslife.github.io/organize-gui/**
+
 macOS의 오픈소스 파일 자동화 CLI 도구인 [**tfeldmann/organize**](https://github.com/tfeldmann/organize) (`organize-tool` v3)에 연동해 사용하는 **경량 네이티브 macOS GUI / ~TUI~ 확장 앱**입니다.
 
 > **AI 제작 고지**: 이 프로젝트의 코드, 문서, 패키징 스크립트, 아이콘 생성기 전체는 **순전히 AI(Gemini 및 OpenCode 에이전트)로 작성**되었습니다.  
