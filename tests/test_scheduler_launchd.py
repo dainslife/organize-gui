@@ -43,7 +43,7 @@ class TestLaunchdScheduler(unittest.TestCase):
 
     def test_plist_round_trip(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            plist_path = Path(tmp) / "dev.otui.organize.plist"
+            plist_path = Path(tmp) / "dev.organizegui.organize.plist"
             sched = LaunchdSchedule(enabled=True, mode="weekly", weekday=3, hour=8, minute=30, run_at_load=True)
             payload = build_launchd_plist(sched, Path(tmp) / "config.yaml", "/opt/homebrew/bin/organize")
             write_plist_atomic(plist_path, payload)
@@ -68,7 +68,7 @@ class TestLaunchdScheduler(unittest.TestCase):
 
     def test_install_and_uninstall_mocked_launchctl(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            plist_path = Path(tmp) / "dev.otui.organize.plist"
+            plist_path = Path(tmp) / "dev.organizegui.organize.plist"
             cfg_path = Path(tmp) / "config.yaml"
             ok_proc = MagicMock(returncode=0, stdout="", stderr="")
             with (
@@ -86,6 +86,46 @@ class TestLaunchdScheduler(unittest.TestCase):
                 res2 = uninstall_launchd_schedule(plist_path=plist_path)
                 self.assertTrue(res2.ok)
                 self.assertFalse(plist_path.exists())
+
+
+class LegacyAgentCleanupTest(unittest.TestCase):
+    """Installing the renamed agent must clean up the legacy dev.otui.organize label."""
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.tmp = Path(self._tmp.name)
+        self.legacy_plist = self.tmp / "dev.otui.organize.plist"
+        self.legacy_plist.write_text("<plist/>", encoding="utf-8")
+        self.plist_path = self.tmp / "dev.organizegui.organize.plist"
+        self.ok_proc = MagicMock(returncode=0, stdout="", stderr="")
+
+    def _install(self, run_mock):
+        with (
+            patch("organize_gui.scheduler_launchd.find_organize_binary", return_value="/opt/homebrew/bin/organize"),
+            patch("organize_gui.scheduler_launchd.subprocess.run", run_mock),
+            patch("organize_gui.scheduler_launchd.LEGACY_PLIST_PATH", self.legacy_plist),
+        ):
+            return install_launchd_schedule(
+                LaunchdSchedule(enabled=True, mode="interval", interval_minutes=15),
+                self.tmp / "config.yaml",
+                plist_path=self.plist_path,
+            )
+
+    def test_install_removes_legacy_plist(self) -> None:
+        res = self._install(MagicMock(return_value=self.ok_proc))
+        self.assertTrue(res.ok)
+        self.assertFalse(self.legacy_plist.exists())
+        self.assertTrue(self.plist_path.exists())
+
+    def test_install_survives_legacy_bootout_failure(self) -> None:
+        # First subprocess.run (legacy bootout) raises; the install itself must
+        # still succeed and the legacy plist must still be deleted.
+        run_mock = MagicMock(side_effect=[RuntimeError("bootout failed"), self.ok_proc, self.ok_proc])
+        res = self._install(run_mock)
+        self.assertTrue(res.ok)
+        self.assertFalse(self.legacy_plist.exists())
+        self.assertTrue(self.plist_path.exists())
 
 
 if __name__ == "__main__":

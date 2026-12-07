@@ -11,10 +11,12 @@ from typing import Any
 
 from organize_gui.config import find_organize_binary
 
-AGENT_LABEL = "dev.otui.organize"
+AGENT_LABEL = "dev.organizegui.organize"
+LEGACY_AGENT_LABEL = "dev.otui.organize"  # pre-rename label; cleaned up on install
 DEFAULT_PLIST_PATH = Path.home() / "Library" / "LaunchAgents" / f"{AGENT_LABEL}.plist"
-LOG_STDOUT_PATH = Path.home() / "Library" / "Logs" / "otui-schedule.log"
-LOG_STDERR_PATH = Path.home() / "Library" / "Logs" / "otui-schedule.err.log"
+LEGACY_PLIST_PATH = Path.home() / "Library" / "LaunchAgents" / f"{LEGACY_AGENT_LABEL}.plist"
+LOG_STDOUT_PATH = Path.home() / "Library" / "Logs" / "organize-gui-schedule.log"
+LOG_STDERR_PATH = Path.home() / "Library" / "Logs" / "organize-gui-schedule.err.log"
 
 WEEKDAY_LABELS: list[tuple[int, str]] = [
     (0, "일요일"),
@@ -191,6 +193,29 @@ def is_launchd_loaded(label: str = AGENT_LABEL) -> bool:
         return False
 
 
+def _remove_legacy_agent() -> None:
+    """Best-effort cleanup of the pre-rename dev.otui.organize LaunchAgent.
+
+    Tries `launchctl bootout` on the legacy label and deletes its plist.
+    Any failure is swallowed: the old agent may not exist, launchctl may be
+    unavailable, and none of that may prevent registering the new label.
+    """
+    try:
+        subprocess.run(
+            ["launchctl", "bootout", f"{_gui_domain()}/{LEGACY_AGENT_LABEL}"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+    except Exception:  # noqa: BLE001 — cleanup must never block registration
+        pass
+    try:
+        LEGACY_PLIST_PATH.unlink(missing_ok=True)
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def install_launchd_schedule(
     schedule: LaunchdSchedule,
     config_path: Path,
@@ -198,6 +223,7 @@ def install_launchd_schedule(
     label: str = AGENT_LABEL,
 ) -> ScheduleActionResult:
     """Write the LaunchAgent plist and register it with macOS launchd."""
+    _remove_legacy_agent()
     organize_bin = find_organize_binary()
     if not organize_bin:
         return ScheduleActionResult(
@@ -259,7 +285,7 @@ def uninstall_launchd_schedule(
 def read_schedule_logs(max_chars: int = 8000) -> str:
     """Read recent stdout/stderr logs produced by the launchd job."""
     parts: list[str] = []
-    for title, path in (("표준 출력 (otui-schedule.log)", LOG_STDOUT_PATH), ("오류 출력 (otui-schedule.err.log)", LOG_STDERR_PATH)):
+    for title, path in (("표준 출력 (organize-gui-schedule.log)", LOG_STDOUT_PATH), ("오류 출력 (organize-gui-schedule.err.log)", LOG_STDERR_PATH)):
         if path.exists():
             text = path.read_text(encoding="utf-8", errors="replace").strip()
             if text:
