@@ -1243,7 +1243,7 @@ class OrganizeGUI(tk.Tk):
         ).grid(row=7, column=0, columnspan=2, sticky=tk.W, pady=(0, 12))
 
         btns = ttk.Frame(frm)
-        btns.grid(row=7, column=0, columnspan=2, sticky=tk.E)
+        btns.grid(row=8, column=0, columnspan=2, sticky=tk.E)
 
         def on_apply() -> None:
             chosen_code = label_to_code.get(var_lang_label.get(), "ko")

@@ -21,6 +21,14 @@
   2. `python3 scripts/build_app.py` (`Organize GUI.app` 번들 최신화 — `Organize GUI.app/Contents/Resources/app/organize_gui`에 소스 코드가 복사되므로 코드 수정 후 반드시 재빌드 필요)
   3. `plutil -lint "Organize GUI.app/Contents/Info.plist"`
 
+## [0.8.2] - 2026-12-08
+
+### Fixed
+- **설정/정보 창 레이아웃 충돌 수정**: 후원 행 추가 시 재번호화에서 닫기 버튼 행이 누락되어 개인정보 안내 텍스트와 닫기 버튼이 같은 격자 칸에 겹쳐 렌더링되던 문제 (회귀 테스트 추가)
+
+### Changed
+- 릴리즈 산출물 위생: 커밋에 포함된 구버전 dmg 제거, `*.dmg` gitignore 추가
+
 ## [0.8.1] - 2026-12-08
 
 ### Added
