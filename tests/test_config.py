@@ -50,6 +50,30 @@ class TestConfig(unittest.TestCase):
         # organize v3 key that otui's own harness rejects.
         self.assertNotIn("folders", rule)
 
+    def test_subprocess_env_strips_python_vars(self) -> None:
+        """The .app launcher sets PYTHONHOME/PYTHONPATH for otui's own interpreter.
+
+        Subprocesses (uv-installed `organize` runs its own Python) must NOT
+        inherit them: a 3.14 PYTHONHOME crashes a 3.12 interpreter at startup
+        (ModuleNotFoundError: No module named 'encodings').
+        """
+        from otui.config import subprocess_env
+
+        base = {
+            "PATH": "/usr/bin:/bin",
+            "HOME": "/Users/example",
+            "PYTHONHOME": "/Library/Frameworks/Python.framework/Versions/3.14",
+            "PYTHONPATH": "/Applications/otui.app/Contents/Resources/app",
+            "PYTHONSTARTUP": "whatever.py",
+        }
+        clean = subprocess_env(base)
+        for key in ("PYTHONHOME", "PYTHONPATH", "PYTHONSTARTUP"):
+            self.assertNotIn(key, clean)
+        self.assertEqual(clean["PATH"], "/usr/bin:/bin")
+        self.assertEqual(clean["HOME"], "/Users/example")
+        # The input dict must not be mutated.
+        self.assertIn("PYTHONHOME", base)
+
 
 if __name__ == "__main__":
     unittest.main()

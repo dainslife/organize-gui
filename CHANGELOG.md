@@ -33,6 +33,9 @@
 - **`otui/nl_parser.py`**: 구버전 `OpenCode Go` 엔드포인트(`https://opencode.ai/zen/go/v1`)를 현재 문서 기준 `https://opencode.ai/inference/go`로 수정하고, 검증된 모델 `glm-5.3-flash`를 프리셋에 추가
 - **`SECURITY.md`**: 리포지토리 공개 전환에 맞춘 보안 정책 갱신 (시크릿 스캐닝 활성화 반영)
 
+### Fixed
+- **`otui/config.py`**: `.app` 런처가 설정하는 `PYTHONHOME`/`PYTHONPATH`가 서브프로세스에 상속되어, uv로 설치된 `organize`(자체 Python)가 인터프리터 초기화 단계에서 즉사하던 버그 수정 (`ModuleNotFoundError: No module named 'encodings'`). `organize` 서브프로세스에는 `PYTHON*` 변수를 제거한 환경을 전달하도록 변경 (`subprocess_env()` 추가, 회귀 테스트 포함)
+
 ### Security
 - Dependabot 의존성 갱신 4건 반영 (setuptools ≥84.2.1, PyYAML ≥6.0.4, actions/checkout v7, actions/setup-python v7)
 - 취약점 알림(Dependency graph) 활성화, 보안 정책 문서 추가

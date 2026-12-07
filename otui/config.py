@@ -53,6 +53,18 @@ class CommandResult:
         return "\n".join(parts) if parts else "(출력 없음)"
 
 
+def subprocess_env(base: dict[str, str] | None = None) -> dict[str, str]:
+    """Environment for organize subprocesses, with PYTHON* vars stripped.
+
+    otui's .app launcher sets PYTHONHOME/PYTHONPATH for otui's own embedded
+    interpreter. organize (e.g. a uv tool install) runs its own Python and
+    crashes at interpreter init if it inherits a foreign PYTHONHOME. otui
+    never needs to pass PYTHON* variables down, so drop them.
+    """
+    env = dict(base if base is not None else os.environ)
+    return {key: value for key, value in env.items() if not key.startswith("PYTHON")}
+
+
 def find_organize_binary() -> str | None:
     """Locate the `organize` CLI executable across common macOS paths."""
     found = shutil.which("organize")
@@ -89,6 +101,7 @@ def discover_config_path(explicit_path: str | None = None) -> Path:
                 text=True,
                 timeout=5,
                 check=False,
+                env=subprocess_env(),
             )
             if proc.returncode == 0 and proc.stdout.strip():
                 candidate = Path(proc.stdout.strip().splitlines()[-1]).expanduser()
@@ -242,6 +255,7 @@ def run_organize_command(action: str, config_path: Path) -> CommandResult:
             text=True,
             timeout=120,
             check=False,
+            env=subprocess_env(),
         )
         return CommandResult(
             ok=proc.returncode == 0,
