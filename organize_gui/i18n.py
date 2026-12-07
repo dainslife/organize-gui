@@ -14,6 +14,7 @@ from organize_gui.config import migrated_config_path
 UI_SETTINGS_PATH = migrated_config_path("ui.json")
 REPO_URL = "https://github.com/dainslife/organize-gui"
 UPSTREAM_URL = "https://github.com/tfeldmann/organize"
+DONATE_URL = "https://github.com/sponsors/dainslife"
 
 SUPPORTED_LANGUAGES: list[tuple[str, str]] = [
     ("ko", "한국어 (Korean)"),
@@ -67,6 +68,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "settings_version": "현재 버전:",
         "settings_repo": "GitHub 리포지토리:",
         "settings_upstream": "연동 원본 프로젝트:",
+        "settings_donate": "저자 후원 (기부):",
         "settings_privacy": (
             "• 기본 기능(편집·로컬 파서·실행·launchd)은 100% 오프라인으로 동작하며\n"
             "  어떠한 개인정보도 수집하거나 외부로 전송하지 않습니다.\n"
@@ -75,6 +77,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         ),
         "btn_open_repo": "GitHub 저장소 열기",
         "btn_open_upstream": "tfeldmann/organize 열기",
+        "btn_open_donate": "후원 페이지 열기 (GitHub Sponsors)",
         "btn_close": "닫기",
         "btn_apply": "적용",
         "btn_cancel": "취소",
@@ -150,6 +153,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "settings_version": "Current Version:",
         "settings_repo": "GitHub Repository:",
         "settings_upstream": "Upstream Engine:",
+        "settings_donate": "Support the Author (Donate):",
         "settings_privacy": (
             "• Core features (editor, local parser, organize runner, launchd) run 100% offline\n"
             "  and collect or transmit zero personal data.\n"
@@ -158,6 +162,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         ),
         "btn_open_repo": "Open GitHub Repo",
         "btn_open_upstream": "Open tfeldmann/organize",
+        "btn_open_donate": "Open Sponsor Page (GitHub Sponsors)",
         "btn_close": "Close",
         "btn_apply": "Apply",
         "btn_cancel": "Cancel",
@@ -233,6 +238,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "settings_version": "現在のバージョン:",
         "settings_repo": "GitHub リポジトリ:",
         "settings_upstream": "連携元の本体プロジェクト:",
+        "settings_donate": "作者への支援（寄付）:",
         "settings_privacy": (
             "• 基本機能（編集・ローカル解析・実行・launchd）は完全にオフラインで動作し、\n"
             "  個人情報の収集や外部送信は一切行いません。\n"
@@ -241,6 +247,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         ),
         "btn_open_repo": "GitHub リポジトリを開く",
         "btn_open_upstream": "tfeldmann/organize を開く",
+        "btn_open_donate": "スポンサーページを開く（GitHub Sponsors）",
         "btn_close": "閉じる",
         "btn_apply": "適用",
         "btn_cancel": "キャンセル",

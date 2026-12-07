@@ -7,6 +7,7 @@ import unittest
 from pathlib import Path
 
 from organize_gui.i18n import (
+    DONATE_URL,
     REPO_URL,
     TRANSLATIONS,
     UPSTREAM_URL,
@@ -37,6 +38,11 @@ class TestI18n(unittest.TestCase):
     def test_repo_links_are_valid_https(self) -> None:
         self.assertEqual(REPO_URL, "https://github.com/dainslife/organize-gui")
         self.assertEqual(UPSTREAM_URL, "https://github.com/tfeldmann/organize")
+
+    def test_donate_url_and_key(self) -> None:
+        self.assertEqual(DONATE_URL, "https://github.com/sponsors/dainslife")
+        for lang in ("ko", "en", "ja"):
+            self.assertIn("btn_open_donate", TRANSLATIONS[lang])
 
 
 if __name__ == "__main__":

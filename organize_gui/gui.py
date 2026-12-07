@@ -34,6 +34,7 @@ from organize_gui.nl_parser import (
     save_llm_settings,
 )
 from organize_gui.i18n import (
+    DONATE_URL,
     REPO_URL,
     SUPPORTED_LANGUAGES,
     UPSTREAM_URL,
@@ -1224,12 +1225,22 @@ class OrganizeGUI(tk.Tk):
             up_row, text=tr(self.lang, "btn_open_upstream"), command=lambda: webbrowser.open(UPSTREAM_URL)
         ).pack(side=tk.RIGHT)
 
+        ttk.Label(frm, text=tr(self.lang, "settings_donate"), style="Section.TLabel").grid(
+            row=5, column=0, sticky=tk.W, pady=4, padx=(0, 10)
+        )
+        donate_row = ttk.Frame(frm)
+        donate_row.grid(row=5, column=1, sticky=tk.EW, pady=4)
+        ttk.Label(donate_row, text=DONATE_URL, style="Path.TLabel").pack(side=tk.LEFT)
+        ttk.Button(
+            donate_row, text=tr(self.lang, "btn_open_donate"), command=lambda: webbrowser.open(DONATE_URL)
+        ).pack(side=tk.RIGHT)
+
         ttk.Separator(frm, orient=tk.HORIZONTAL).grid(
-            row=5, column=0, columnspan=2, sticky=tk.EW, pady=10
+            row=6, column=0, columnspan=2, sticky=tk.EW, pady=10
         )
         ttk.Label(
             frm, text=tr(self.lang, "settings_privacy"), foreground="#666666", font=("SF Pro Text", 10)
-        ).grid(row=6, column=0, columnspan=2, sticky=tk.W, pady=(0, 12))
+        ).grid(row=7, column=0, columnspan=2, sticky=tk.W, pady=(0, 12))
 
         btns = ttk.Frame(frm)
         btns.grid(row=7, column=0, columnspan=2, sticky=tk.E)
