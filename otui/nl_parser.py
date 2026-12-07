@@ -44,6 +44,13 @@ PROVIDER_CATALOG: dict[str, dict[str, Any]] = {
         "env_var": "ANTHROPIC_API_KEY",
         "requires_key": True,
     },
+    "grok": {
+        "label": "xAI Grok",
+        "default_base_url": "https://api.x.ai/v1",
+        "models": ["grok-4.6", "grok-4.5", "grok-4.3"],
+        "env_var": "XAI_API_KEY",
+        "requires_key": True,
+    },
     "openrouter": {
         "label": "OpenRouter",
         "default_base_url": "https://openrouter.ai/api/v1",
@@ -58,8 +65,14 @@ PROVIDER_CATALOG: dict[str, dict[str, Any]] = {
     },
     "opencode_go": {
         "label": "OpenCode Go",
-        "default_base_url": "https://opencode.ai/zen/go/v1",
-        "models": ["deepseek-v4.1-flash", "kimi-k2.6", "glm-5.1", "mimo-v2.5"],
+        "default_base_url": "https://opencode.ai/inference/go",
+        "models": [
+            "deepseek-v4.1-flash",
+            "glm-5.3-flash",
+            "kimi-k2.6",
+            "glm-5.1",
+            "mimo-v2.5",
+        ],
         "env_var": "OPENCODE_API_KEY",
         "requires_key": True,
     },
@@ -436,7 +449,7 @@ def _call_llm_provider(settings: LLMSettings, messages: list[dict[str, str]]) ->
         data = _http_post_json(url, headers, payload)
         return data["candidates"][0]["content"]["parts"][0]["text"]
 
-    if provider in {"openai", "openrouter", "opencode_go", "ollama", "openai_compat"}:
+    if provider in {"openai", "openrouter", "grok", "opencode_go", "ollama", "openai_compat"}:
         url = _join_endpoint(base, "/chat/completions")
         headers: dict[str, str] = {}
         if api_key:

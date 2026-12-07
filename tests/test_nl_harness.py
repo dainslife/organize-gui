@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import os
 import unittest
+from unittest import mock
 
 from otui.harness import sanitize_and_validate_rule
 from otui.nl_parser import LLMSettings, PROVIDER_CATALOG, parse_local_nl
@@ -95,7 +97,7 @@ class TestLocalNLParser(unittest.TestCase):
 
 class TestLLMProviderCatalog(unittest.TestCase):
     def test_all_providers_resolve_default_and_custom_endpoints(self) -> None:
-        for prov in ("gemini", "openai", "anthropic", "openrouter", "opencode_go", "ollama", "openai_compat"):
+        for prov in ("gemini", "openai", "anthropic", "openrouter", "grok", "opencode_go", "ollama", "openai_compat"):
             self.assertIn(prov, PROVIDER_CATALOG)
             s = LLMSettings(provider=prov, model="", base_url="")
             self.assertTrue(s.resolved_base_url().startswith("http"))
@@ -108,16 +110,45 @@ class TestLLMProviderCatalog(unittest.TestCase):
         )
         self.assertEqual(custom.resolved_base_url(), "https://proxy.example.com/v1")
 
+    def test_grok_provider_catalog_and_env_fallback(self) -> None:
+        meta = PROVIDER_CATALOG["grok"]
+        self.assertEqual(meta["label"], "xAI Grok")
+        self.assertEqual(meta["default_base_url"], "https://api.x.ai/v1")
+        self.assertEqual(meta["env_var"], "XAI_API_KEY")
+        self.assertTrue(meta["requires_key"])
+        self.assertTrue(len(meta["models"]) > 0)
+
+        with mock.patch.dict(os.environ, {"XAI_API_KEY": "env-key-123"}):
+            s = LLMSettings(provider="grok", api_key="")
+            self.assertEqual(s.resolved_api_key(), "env-key-123")
+
+    def test_grok_missing_key_raises_before_network(self) -> None:
+        from unittest.mock import patch
+        from otui.nl_parser import _call_llm_provider
+
+        settings = LLMSettings(provider="grok", api_key="", model="grok-4.6")
+        with mock.patch.dict(os.environ, {}, clear=True), \
+                patch("otui.nl_parser._http_post_json") as no_net:
+            with self.assertRaises(ValueError):
+                _call_llm_provider(settings, [{"role": "user", "content": "hi"}])
+        no_net.assert_not_called()
+
+    def test_opencode_go_default_base_url_is_inference_go(self) -> None:
+        self.assertEqual(
+            PROVIDER_CATALOG["opencode_go"]["default_base_url"],
+            "https://opencode.ai/inference/go",
+        )
+
     def test_endpoint_join_and_ssl_context(self) -> None:
         from otui.nl_parser import _build_ssl_context, _join_endpoint
 
         self.assertEqual(
-            _join_endpoint("https://opencode.ai/zen/go/v1", "/chat/completions"),
-            "https://opencode.ai/zen/go/v1/chat/completions",
+            _join_endpoint("https://opencode.ai/inference/go/openai/v1", "/chat/completions"),
+            "https://opencode.ai/inference/go/openai/v1/chat/completions",
         )
         self.assertEqual(
-            _join_endpoint("https://opencode.ai/zen/go/v1/chat/completions", "/chat/completions"),
-            "https://opencode.ai/zen/go/v1/chat/completions",
+            _join_endpoint("https://opencode.ai/inference/go/openai/v1/chat/completions", "/chat/completions"),
+            "https://opencode.ai/inference/go/openai/v1/chat/completions",
         )
         ctx = _build_ssl_context()
         self.assertGreater(ctx.cert_store_stats()["x509_ca"], 0)

@@ -21,6 +21,22 @@
   2. `python3 scripts/build_app.py` (`otui.app` 번들 최신화 — `otui.app/Contents/Resources/app/otui`에 소스 코드가 복사되므로 코드 수정 후 반드시 재빌드 필요)
   3. `plutil -lint otui.app/Contents/Info.plist`
 
+## [0.7.0] - 2026-12-07
+
+### Added
+- **`otui/nl_parser.py`**: `xAI Grok` 제공자 추가 (`PROVIDER_CATALOG["grok"]`)
+  - OpenAI 호환 엔드포인트 `https://api.x.ai/v1` 사용, 환경변수 `XAI_API_KEY` 폴백 지원
+  - 기본 모델 프리셋: `grok-4.6` / `grok-4.5` / `grok-4.3` (모델 필드는 자유 입력)
+  - GUI의 제공자·모델 콤보박스는 catalog 기반 자동 파생이므로 추가 코드 변경 없이 반영됨
+
+### Changed
+- **`otui/nl_parser.py`**: 구버전 `OpenCode Go` 엔드포인트(`https://opencode.ai/zen/go/v1`)를 현재 문서 기준 `https://opencode.ai/inference/go`로 수정하고, 검증된 모델 `glm-5.3-flash`를 프리셋에 추가
+- **`SECURITY.md`**: 리포지토리 공개 전환에 맞춘 보안 정책 갱신 (시크릿 스캐닝 활성화 반영)
+
+### Security
+- Dependabot 의존성 갱신 4건 반영 (setuptools ≥84.2.1, PyYAML ≥6.0.4, actions/checkout v7, actions/setup-python v7)
+- 취약점 알림(Dependency graph) 활성화, 보안 정책 문서 추가
+
 ## [0.6.2] - 2026-12-07
 
 ### Added

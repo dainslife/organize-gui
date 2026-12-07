@@ -21,4 +21,4 @@ Please include: affected version/commit, reproduction steps, and impact. You can
 ## Notes
 
 - LLM API keys are stored locally only (never in this repository) and sent to the configured LLM provider over HTTPS.
-- Secret scanning is not available for this private repository on the current plan; history was audited manually (no secrets found).
+- Secret scanning and push protection are enabled on this public repository; commit history was also audited manually before publication (no secrets or personal data found).
