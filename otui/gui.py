@@ -30,6 +30,16 @@ from otui.nl_parser import (
     parse_local_nl,
     save_llm_settings,
 )
+from otui.scheduler_launchd import (
+    WEEKDAY_LABELS,
+    LaunchdSchedule,
+    extract_rule_locations,
+    install_launchd_schedule,
+    is_launchd_loaded,
+    load_launchd_schedule,
+    read_schedule_logs,
+    uninstall_launchd_schedule,
+)
 
 RECIPE_TEMPLATES: list[tuple[str, dict[str, Any]]] = [
     (
@@ -231,6 +241,11 @@ class OrganizeGUI(tk.Tk):
             right_top, text="실제 실행", command=lambda: self._run_organize("run")
         )
         self.btn_run.pack(side=tk.LEFT, padx=3)
+        self.var_sched_btn = tk.StringVar()
+        self._refresh_schedule_button()
+        ttk.Button(
+            right_top, textvariable=self.var_sched_btn, command=self._open_schedule_dialog
+        ).pack(side=tk.LEFT, padx=3)
 
         ttk.Separator(self, orient=tk.HORIZONTAL).pack(fill=tk.X)
 
@@ -1077,6 +1092,134 @@ class OrganizeGUI(tk.Tk):
         ttk.Button(btns, text="기본 URL 복원", command=on_reset_url).pack(side=tk.LEFT, padx=(0, 6))
         ttk.Button(btns, text="취소", command=dlg.destroy).pack(side=tk.LEFT, padx=(0, 6))
         ttk.Button(btns, text="저장", command=on_save).pack(side=tk.LEFT)
+
+    def _refresh_schedule_button(self) -> None:
+        active = is_launchd_loaded()
+        self.var_sched_btn.set("자동 실행: ON" if active else "자동 실행: OFF")
+
+    def _open_schedule_dialog(self) -> None:
+        current = load_launchd_schedule()
+        loaded = is_launchd_loaded()
+
+        dlg = tk.Toplevel(self)
+        dlg.title("자동 실행 스케줄 (macOS launchd)")
+        dlg.geometry("520x420")
+        dlg.resizable(False, False)
+        dlg.transient(self)
+        dlg.grab_set()
+
+        frm = ttk.Frame(dlg, padding=14)
+        frm.pack(fill=tk.BOTH, expand=True)
+        frm.columnconfigure(1, weight=1)
+
+        status_text = "상태: 활성 (launchd 등록됨 — 앱을 꺼도 백그라운드 실행)" if loaded else "상태: 비활성"
+        ttk.Label(frm, text=status_text, style="Section.TLabel").grid(
+            row=0, column=0, columnspan=2, sticky=tk.W, pady=(0, 10)
+        )
+
+        var_mode = tk.StringVar(value=current.mode)
+        var_interval = tk.StringVar(value=str(current.interval_minutes))
+        var_hour = tk.StringVar(value=f"{current.hour:02d}")
+        var_min = tk.StringVar(value=f"{current.minute:02d}")
+        weekday_names = [label for _, label in WEEKDAY_LABELS]
+        cur_wd_label = dict(WEEKDAY_LABELS).get(current.weekday, "월요일")
+        var_weekday = tk.StringVar(value=cur_wd_label)
+        var_run_at_load = tk.BooleanVar(value=current.run_at_load)
+
+        mode_frame = ttk.LabelFrame(frm, text="실행 방식", padding=8)
+        mode_frame.grid(row=1, column=0, columnspan=2, sticky=tk.EW, pady=(0, 10))
+        for val, text in (
+            ("interval", "주기 실행 (N분마다)"),
+            ("daily", "매일 정해진 시각"),
+            ("weekly", "매주 정해진 요일·시각"),
+            ("watch", "폴더 변경 감지 (WatchPaths — 파일 추가 시 즉시 실행)"),
+        ):
+            ttk.Radiobutton(mode_frame, text=text, value=val, variable=var_mode).pack(anchor=tk.W, pady=2)
+
+        opt_frame = ttk.Frame(frm)
+        opt_frame.grid(row=2, column=0, columnspan=2, sticky=tk.EW, pady=(0, 8))
+
+        ttk.Label(opt_frame, text="간격(분):").grid(row=0, column=0, sticky=tk.W, padx=(0, 4), pady=3)
+        ttk.Entry(opt_frame, textvariable=var_interval, width=6).grid(row=0, column=1, sticky=tk.W, padx=(0, 12))
+
+        ttk.Label(opt_frame, text="시각(시:분):").grid(row=0, column=2, sticky=tk.W, padx=(0, 4))
+        time_box = ttk.Frame(opt_frame)
+        time_box.grid(row=0, column=3, sticky=tk.W, padx=(0, 12))
+        ttk.Entry(time_box, textvariable=var_hour, width=4).pack(side=tk.LEFT)
+        ttk.Label(time_box, text=":").pack(side=tk.LEFT, padx=2)
+        ttk.Entry(time_box, textvariable=var_min, width=4).pack(side=tk.LEFT)
+
+        ttk.Label(opt_frame, text="요일:").grid(row=0, column=4, sticky=tk.W, padx=(0, 4))
+        ttk.Combobox(opt_frame, textvariable=var_weekday, values=weekday_names, state="readonly", width=8).grid(
+            row=0, column=5, sticky=tk.W
+        )
+
+        watch_hdr = ttk.Frame(frm)
+        watch_hdr.grid(row=3, column=0, columnspan=2, sticky=tk.EW, pady=(4, 2))
+        ttk.Label(watch_hdr, text="감시 폴더 (WatchPaths 모드용, 한 줄에 하나):").pack(side=tk.LEFT)
+
+        txt_watch = scrolledtext.ScrolledText(frm, height=4, font=("Menlo", 11))
+        txt_watch.grid(row=4, column=0, columnspan=2, sticky=tk.EW, pady=(0, 6))
+        txt_watch.insert("1.0", "\n".join(current.watch_paths))
+
+        def fill_from_rules() -> None:
+            locs = extract_rule_locations(self.data)
+            txt_watch.delete("1.0", tk.END)
+            txt_watch.insert("1.0", "\n".join(locs))
+
+        ttk.Button(watch_hdr, text="현재 규칙 폴더 가져오기", command=fill_from_rules).pack(side=tk.RIGHT)
+
+        ttk.Checkbutton(frm, text="로그인 시 바로 1회 실행 (RunAtLoad)", variable=var_run_at_load).grid(
+            row=5, column=0, columnspan=2, sticky=tk.W, pady=(0, 10)
+        )
+
+        btns = ttk.Frame(frm)
+        btns.grid(row=6, column=0, columnspan=2, sticky=tk.EW)
+
+        def on_logs() -> None:
+            self._write_console(read_schedule_logs(), title="launchd 자동 실행 로그")
+
+        def on_disable() -> None:
+            res = uninstall_launchd_schedule()
+            self._refresh_schedule_button()
+            self._write_console(res.message, title="자동 실행 해제")
+            dlg.destroy()
+
+        def on_apply() -> None:
+            if self.dirty and not self._save():
+                return
+            try:
+                interval_min = max(1, int(var_interval.get().strip()))
+                hour = max(0, min(23, int(var_hour.get().strip())))
+                minute = max(0, min(59, int(var_min.get().strip())))
+            except ValueError:
+                messagebox.showerror("입력 오류", "간격(분)과 시각(시/분)은 숫자로 입력해 주세요.")
+                return
+
+            wd_map = {label: num for num, label in WEEKDAY_LABELS}
+            watch_lines = [ln.strip() for ln in txt_watch.get("1.0", tk.END).splitlines() if ln.strip()]
+            sched = LaunchdSchedule(
+                enabled=True,
+                mode=var_mode.get(),
+                interval_minutes=interval_min,
+                hour=hour,
+                minute=minute,
+                weekday=wd_map.get(var_weekday.get(), 1),
+                watch_paths=watch_lines or extract_rule_locations(self.data),
+                run_at_load=bool(var_run_at_load.get()),
+            )
+            res = install_launchd_schedule(sched, self.config_path)
+            self._refresh_schedule_button()
+            self._write_console(res.message, title="자동 실행 등록 완료" if res.ok else "자동 실행 등록 오류")
+            if res.ok:
+                dlg.destroy()
+            else:
+                messagebox.showerror("등록 실패", res.message)
+
+        ttk.Button(btns, text="실행 로그 보기", command=on_logs).pack(side=tk.LEFT)
+        ttk.Button(btns, text="닫기", command=dlg.destroy).pack(side=tk.RIGHT, padx=(6, 0))
+        ttk.Button(btns, text="적용 (켜기)", command=on_apply).pack(side=tk.RIGHT, padx=(6, 0))
+        ttk.Button(btns, text="자동 실행 끄기", command=on_disable).pack(side=tk.RIGHT)
 
     def _on_close(self) -> None:
         if self.dirty:

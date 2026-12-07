@@ -21,6 +21,15 @@
   2. `python3 scripts/build_app.py` (`otui.app` 번들 최신화 — `otui.app/Contents/Resources/app/otui`에 소스 코드가 복사되므로 코드 수정 후 반드시 재빌드 필요)
   3. `plutil -lint otui.app/Contents/Info.plist`
 
+## [0.5.0-launchd] - 2026-12-07 (branch: `feat/schedule-launchd`)
+
+### Added
+- **`otui/scheduler_launchd.py`**: macOS 네이티브 `launchd` (`~/Library/LaunchAgents/dev.otui.organize.plist`) 스케줄러 구현 — 앱이 꺼져 있어도 대기 메모리 0MB로 동작
+  - 4가지 모드 지원: 주기 실행(`StartInterval`), 매일 시각(`StartCalendarInterval`), 매주 요일·시각, 폴더 변경 감지(`WatchPaths` + `ThrottleInterval: 10`)
+  - 원자적 plist 쓰기 + `launchctl bootstrap/bootout` 연동 + 로그 조회(`~/Library/Logs/otui-schedule.log`)
+- **`otui/gui.py`**: 상단 툴바에 `자동 실행: ON/OFF` 버튼 및 스케줄 설정 창 추가
+- **`tests/test_scheduler_launchd.py`**: 4개 모드 plist 생성, 왕복 로드, 규칙 폴더 추출, `launchctl` 모킹 단위 테스트 4종 추가
+
 ## [0.4.4] - 2026-12-07
 
 ### Fixed
