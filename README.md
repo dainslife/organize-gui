@@ -22,7 +22,7 @@ macOS의 오픈소스 파일 자동화 CLI 도구인 [**tfeldmann/organize**](ht
   - **로컬 파서 (오프라인·무료·즉시)**: API 키 없이 한국어/영어 문장으로 `locations`, `filters`, `actions`를 즉시 생성합니다.
   - **LLM 생성 (선택 기능)**: Google Gemini, OpenAI, Anthropic Claude, OpenRouter, OpenCode Go, 로컬 Ollama 및 OpenAI 호환 커스텀 엔드포인트를 지원합니다. 생성된 YAML은 `organize` v3 문법 하네스(`organize_gui/harness.py`)가 자동 검증·보정합니다.
 - **macOS 네이티브 자동 실행 스케줄러 (`launchd`)**: 상단 **자동 실행** 버튼으로 `~/Library/LaunchAgents/dev.organizegui.organize.plist`를 생성·등록해 주기 실행(`StartInterval`), 매일/매주 예약(`StartCalendarInterval`), 폴더 변경 감지(`WatchPaths`)를 **앱이 꺼져 있을 때도 대기 메모리 0MB**로 실행할 수 있습니다.
-- **앱 내 다국어(한국어/영어/일본어) 및 내장 매뉴얼**: 상단 **설정 / 정보**에서 표시 언어와 내장 사용 매뉴얼 언어를 즉시 전환할 수 있으며, 저장소 링크(`https://github.com/gmu-d/organize-gui`)도 바로 열 수 있습니다.
+- **앱 내 다국어(한국어/영어/일본어) 및 내장 매뉴얼**: 상단 **설정 / 정보**에서 표시 언어와 내장 사용 매뉴얼 언어를 즉시 전환할 수 있으며, 저장소 링크(`https://github.com/dainslife/organize-gui`)도 바로 열 수 있습니다.
 - **안전 장치**: 저장(`⌘S`) 시 원자적 쓰기(`os.replace`)와 `config.yaml.bak` 자동 백업을 수행하며, `문법 검사(check)` → `시뮬레이션(sim)` → `실제 실행(run)` 흐름을 제공합니다.
 
 ## 오프라인 동작 및 개인정보 처리방침

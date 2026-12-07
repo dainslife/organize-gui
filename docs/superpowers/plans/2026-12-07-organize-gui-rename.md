@@ -64,10 +64,10 @@ Per file, exact replacements:
 - `organize_gui/nl_parser.py`: `SETTINGS_PATH` stays old this task (Task 2); `User-Agent: "otui/0.4"` → `f"organize-gui/{__version__}"` with `from organize_gui import __version__` added to imports; `headers["X-Title"] = "otui"` → `"organize-gui"`; `_OPENCODE_SESSION_ID = f"otui-{uuid.uuid4().hex[:12]}"` → `f"organize-gui-{uuid.uuid4().hex[:12]}"`; temp prefix `otui-harness-` is in `harness.py` (below).
 - `organize_gui/harness.py`: `prefix="otui-harness-"` → `prefix="organize-gui-harness-"`.
 - `organize_gui/tui.py`: `prefix="otui-rule-"` → `prefix="organize-gui-rule-"`; header `f" otui — {self.config_path}{dirty_mark} "` → `f" organize-gui — {self.config_path}{dirty_mark} "`; manual sentence at `tui.py:348` → ``GUI(Organize GUI.app 또는 `python3 -m organize_gui`)로 열어 시각적으로 편집할 수 있습니다.``.
-- `organize_gui/i18n.py`: module docstring → `organize-gui`; `REPO_URL = "https://github.com/gmu-d/organize-gui"`; manual headers `[otui 한글 사용 매뉴얼`, `[otui User Manual`, `[otui ユーザーマニュアル` → `Organize GUI` each; liability string `otui assumes no responsibility.` → `organize-gui assumes no responsibility.`.
+- `organize_gui/i18n.py`: module docstring → `organize-gui`; `REPO_URL = "https://github.com/dainslife/organize-gui"`; manual headers `[otui 한글 사용 매뉴얼`, `[otui User Manual`, `[otui ユーザーマニュアル` → `Organize GUI` each; liability string `otui assumes no responsibility.` → `organize-gui assumes no responsibility.`.
 - `organize_gui/gui.py`: `self.title("otui — organize GUI")` → `self.title("Organize GUI")`; `f"otui v{__version__} — ..."` → `f"Organize GUI v{__version__} — ..."`; `ttk.Label(..., text=f"otui v{__version__}")` → `f"Organize GUI v{__version__}"`; `KOREAN_MANUAL` header `[otui 한글 사용 매뉴얼` → `[Organize GUI 한글 사용 매뉴얼`. The `~/.config/otui/settings.json` hint string at gui.py:1061 stays (Task 2).
 - `organize_gui/config.py`, `organize_gui/scheduler_launchd.py`: imports only this task (labels/paths in Tasks 2–3).
-- `tests/*`: update `REPO_URL` assertion to `"https://github.com/gmu-d/organize-gui"`; session-id assertion `startswith("otui-")` → `startswith("organize-gui-")`; docstrings.
+- `tests/*`: update `REPO_URL` assertion to `"https://github.com/dainslife/organize-gui"`; session-id assertion `startswith("otui-")` → `startswith("organize-gui-")`; docstrings.
 - `scripts/build_app.py`: `from otui import __version__` → `from organize_gui import __version__` (APP_NAME/bundle paths stay, Task 4).
 - `organize-gui.command` content: `exec python3 -m organize_gui`.
 - `organize_gui/__main__.py`: docstring → ``"""Allow running via `python3 -m organize_gui`."""``.
@@ -254,7 +254,7 @@ git commit -m "build: produce 'Organize GUI.app' bundle (dev.organizegui.app) fo
 
 Apply the name map in prose and commands:
 - Title `# otui` → `# organize-gui`; add one line after: **"companion GUI for [tfeldmann/organize] — 명시적으로 'for tfeldmann/organize' 문구"** (each language's natural phrasing).
-- `https://github.com/gmu-d/otui` → `https://github.com/gmu-d/organize-gui` (all occurrences).
+- `https://github.com/dainslife/otui` → `https://github.com/dainslife/organize-gui` (all occurrences).
 - `python3 -m otui` / `python -m otui` → `-m organize_gui`; `open otui.app` / Gatekeeper `xattr -cr otui.app` / "미서명 `otui.app`" → `"Organize GUI.app"` (quote the path where used in shell).
 - `~/Library/LaunchAgents/dev.otui.organize.plist` → `dev.organizegui.organize.plist`; `~/.config/otui/…` → `~/.config/organize-gui/…`; `otui/harness.py` → `organize_gui/harness.py`.
 - Prose self-references "`otui`는 …" → "organize-gui는 …" (en/ja equivalent).
@@ -273,7 +273,7 @@ Apply the name map in prose and commands:
 ## [0.8.0] - 2026-12-07
 
 ### Changed
-- **프로젝트 리네임**: `otui` → `organize-gui` (Python 패키지 `otui` → `organize_gui`, 앱 번들 `otui.app` → `Organize GUI.app`, launchd 라벨 `dev.otui.organize` → `dev.organizegui.organize`, 저장소 `gmu-d/otui` → `gmu-d/organize-gui`). 이유: TUI가 아닌 GUI 프로젝트이며 `otui` 이름이 선점됨. organize 생태계 검색 co-discovery를 위해 생태계 접두사 컨벤션 채택.
+- **프로젝트 리네임**: `otui` → `organize-gui` (Python 패키지 `otui` → `organize_gui`, 앱 번들 `otui.app` → `Organize GUI.app`, launchd 라벨 `dev.otui.organize` → `dev.organizegui.organize`, 저장소 `dainslife/otui` → `dainslife/organize-gui`). 이유: TUI가 아닌 GUI 프로젝트이며 `otui` 이름이 선점됨. organize 생태계 검색 co-discovery를 위해 생태계 접두사 컨벤션 채택.
 
 ### Added
 - **1회성 마이그레이션**: 첫 실행 시 `~/.config/otui/{settings,ui}.json`을 `~/.config/organize-gui/`로 복사(기존 파일 보존, 새 파일이 이미 있으면 건드리지 않음). launchd 스케줄 재설정 시 구 라벨 `dev.otui.organize`를 정리(bootout 시도 후 구 plist 삭제).
@@ -305,7 +305,7 @@ git commit -m "docs: rebrand README/SECURITY/LICENSE/CHANGELOG for organize-gui 
 
 ## Follow-ups (human, after plan execution)
 
-1. GitHub: rename `gmu-d/otui` → `gmu-d/organize-gui` (Settings → General → Rename). Old URL redirects automatically.
+1. GitHub: rename `dainslife/otui` → `dainslife/organize-gui` (Settings → General → Rename). Old URL redirects automatically.
 2. Local: delete stale `otui.app` from `/Applications` if installed; move the new `Organize GUI.app` there.
 3. If a schedule was previously enabled, open the app once and re-toggle 자동 실행 (legacy label is auto-cleaned on install).
 4. Optional: `python3 -m build && twine upload dist/*` to claim `organize-gui` on PyPI (name was verified free on 2026-12-07).

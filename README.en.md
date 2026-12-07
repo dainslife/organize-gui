@@ -22,7 +22,7 @@ A lightweight native macOS GUI and optional TUI companion app built to work with
   - **Local Parser (100% Offline & Free)**: Instantly converts Korean/English sentences into valid `organize` v3 rules without any API key.
   - **Optional LLM Generator**: Supports Google Gemini, OpenAI, Anthropic Claude, OpenRouter, OpenCode Go, local Ollama, and custom OpenAI-compatible endpoints. Every generated rule is validated and auto-migrated by the `organize` v3 syntax harness (`organize_gui/harness.py`).
 - **macOS Native Background Scheduler (`launchd`)**: Configure interval (`StartInterval`), daily/weekly (`StartCalendarInterval`), or folder-watch (`WatchPaths`) automation via `~/Library/LaunchAgents/dev.organizegui.organize.plist` — running with **0 MB idle memory** even when `Organize GUI.app` is closed.
-- **Multilingual In-App UI & Manual**: Switch between Korean, English, and Japanese live from **Settings / About**, which also provides direct links to this repository (`https://github.com/gmu-d/organize-gui`) and `tfeldmann/organize`.
+- **Multilingual In-App UI & Manual**: Switch between Korean, English, and Japanese live from **Settings / About**, which also provides direct links to this repository (`https://github.com/dainslife/organize-gui`) and `tfeldmann/organize`.
 - **Safety-First Workflow**: Atomic file writes (`os.replace`), automatic `config.yaml.bak` backups on save (`⌘S`), and one-click `Check` → `Simulate` → `Run`.
 
 ## Offline Operation & Privacy Notice

@@ -35,7 +35,7 @@ class TestI18n(unittest.TestCase):
             self.assertEqual(load_language(path), "en")
 
     def test_repo_links_are_valid_https(self) -> None:
-        self.assertEqual(REPO_URL, "https://github.com/gmu-d/organize-gui")
+        self.assertEqual(REPO_URL, "https://github.com/dainslife/organize-gui")
         self.assertEqual(UPSTREAM_URL, "https://github.com/tfeldmann/organize")
 
 

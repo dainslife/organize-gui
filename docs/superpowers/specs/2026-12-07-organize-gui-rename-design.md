@@ -36,7 +36,7 @@
 | 앱 로그 | `~/Library/Logs/otui.log` | `~/Library/Logs/organize-gui.log` |
 | 스케줄 로그 | `otui-schedule(.err).log` | `organize-gui-schedule(.err).log` |
 | Finder 런처 | `otui.command` | `organize-gui.command` |
-| 저장소 URL | `github.com/gmu-d/otui` | `github.com/gmu-d/organize-gui` |
+| 저장소 URL | `github.com/dainslife/otui` | `github.com/dainslife/organize-gui` |
 | 임시파일 접두사 | `otui-harness-`, `otui-rule-` | `organize-gui-harness-`, `organize-gui-rule-` |
 | opencode 세션 ID | `otui-<hex>` | `organize-gui-<hex>` |
 | User-Agent | `otui/0.4` | `organize-gui/{__version__}` |
@@ -58,4 +58,4 @@
 ## What's left to the builder
 
 - 각 파일의 정확한 치환 목록은 플랜 참조. 공백 포함 경로(`Organize GUI.app`)의 셸 인용 처리는 각 검증 단계에서 확인.
-- 사용자 수동 작업: GitHub 레포 리네임(settings → rename → `gmu-d/organize-gui`), 로컬에서 `.app` 재빌드, 기존 launchd 사용자는 앱에서 자동 실행 한 번 재설정(또는 첫 설치 시 자동 마이그레이션).
+- 사용자 수동 작업: GitHub 레포 리네임(settings → rename → `dainslife/organize-gui`), 로컬에서 `.app` 재빌드, 기존 launchd 사용자는 앱에서 자동 실행 한 번 재설정(또는 첫 설치 시 자동 마이그레이션).

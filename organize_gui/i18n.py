@@ -12,7 +12,7 @@ from pathlib import Path
 from organize_gui.config import migrated_config_path
 
 UI_SETTINGS_PATH = migrated_config_path("ui.json")
-REPO_URL = "https://github.com/gmu-d/organize-gui"
+REPO_URL = "https://github.com/dainslife/organize-gui"
 UPSTREAM_URL = "https://github.com/tfeldmann/organize"
 
 SUPPORTED_LANGUAGES: list[tuple[str, str]] = [

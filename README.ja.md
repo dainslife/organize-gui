@@ -22,7 +22,7 @@
   - **ローカル解析（オフライン・無料・即時）**: API キー不要で自然言語から `organize` v3 ルールを即座に生成します。
   - **LLM 生成（任意機能）**: Google Gemini、OpenAI、Anthropic Claude、OpenRouter、OpenCode Go、ローカル Ollama、および OpenAI 互換カスタムエンドポイントに対応。生成された YAML は `organize` v3 構文ハーネス（`organize_gui/harness.py`）が自動検証・補正します。
 - **macOS ネイティブ自動実行スケジューラ（`launchd`）**: `~/Library/LaunchAgents/dev.organizegui.organize.plist` を自動管理し、定期実行（`StartInterval`）、毎日・毎週指定時刻（`StartCalendarInterval`）、フォルダ変更監視（`WatchPaths`）を**アプリ終了中でも待機メモリ 0MB** で実行できます。
-- **アプリ内多言語対応（韓国語・英語・日本語）と内蔵マニュアル**: **設定 / 情報** から表示言語とマニュアルを即時に切り替えられ、GitHub リポジトリ（`https://github.com/gmu-d/organize-gui`）へのリンクも備えています。
+- **アプリ内多言語対応（韓国語・英語・日本語）と内蔵マニュアル**: **設定 / 情報** から表示言語とマニュアルを即時に切り替えられ、GitHub リポジトリ（`https://github.com/dainslife/organize-gui`）へのリンクも備えています。
 - **安全設計**: 保存（`⌘S`）時のアトミック書き込み（`os.replace`）と `config.yaml.bak` 自動バックアップ、`構文チェック` → `シミュレーション` → `実行` の安全なワークフローを提供します。
 
 ## オフライン動作とプライバシーについて

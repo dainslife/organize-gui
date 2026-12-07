@@ -24,7 +24,7 @@
 ## [0.8.0] - 2026-12-07
 
 ### Changed
-- **프로젝트 리네임**: `otui` → `organize-gui` (Python 패키지 `otui` → `organize_gui`, 앱 번들 `otui.app` → `Organize GUI.app`, launchd 라벨 `dev.otui.organize` → `dev.organizegui.organize`, 저장소 `gmu-d/otui` → `gmu-d/organize-gui`). 이유: TUI가 아닌 GUI 프로젝트이며 `otui` 이름이 선점됨. organize 생태계 검색 co-discovery를 위해 생태계 접두사 컨벤션 채택.
+- **프로젝트 리네임**: `otui` → `organize-gui` (Python 패키지 `otui` → `organize_gui`, 앱 번들 `otui.app` → `Organize GUI.app`, launchd 라벨 `dev.otui.organize` → `dev.organizegui.organize`, 저장소 `dainslife/otui` → `dainslife/organize-gui`). 이유: TUI가 아닌 GUI 프로젝트이며 `otui` 이름이 선점됨. organize 생태계 검색 co-discovery를 위해 생태계 접두사 컨벤션 채택.
 
 ### Added
 - **1회성 마이그레이션**: 첫 실행 시 `~/.config/otui/{settings,ui}.json`을 `~/.config/organize-gui/`로 복사(기존 파일 보존, 새 파일이 이미 있으면 건드리지 않음). launchd 스케줄 재설정 시 구 라벨 `dev.otui.organize`를 정리(bootout 시도 후 구 plist 삭제).
@@ -75,7 +75,7 @@
 ### Added
 - **`otui/i18n.py` / `otui/gui.py`**: 앱 내 다국어 지원(한국어·영어·일본어) 및 **설정 / 정보** 창 추가
   - 창 제목과 설정 창에 현재 버전(`v0.6.0`) 표시
-  - GitHub 저장소(`https://github.com/gmu-d/otui`) 및 원본 [`tfeldmann/organize`](https://github.com/tfeldmann/organize) 바로가기 링크 버튼 추가
+  - GitHub 저장소(`https://github.com/dainslife/otui`) 및 원본 [`tfeldmann/organize`](https://github.com/tfeldmann/organize) 바로가기 링크 버튼 추가
   - 영어·일본어 번역은 Gemini Neon으로 작성되었음을 UI·매뉴얼에 명시
 - **`README.md` / `README.en.md` / `README.ja.md`**: 법적 고지·면책조항·오픈소스 연동·AI 제작 고지·오프라인/무수집 정책·LLM 개인정보 책임 분리를 포함한 3개 국어 README 작성
 - **`tests/test_i18n.py`**: 3개 언어 번역 키 정합성 및 설정 저장 단위 테스트 추가
