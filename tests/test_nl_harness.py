@@ -95,7 +95,7 @@ class TestLocalNLParser(unittest.TestCase):
 
 class TestLLMProviderCatalog(unittest.TestCase):
     def test_all_providers_resolve_default_and_custom_endpoints(self) -> None:
-        for prov in ("gemini", "openai", "anthropic", "openrouter", "ollama", "openai_compat"):
+        for prov in ("gemini", "openai", "anthropic", "openrouter", "opencode_go", "ollama", "openai_compat"):
             self.assertIn(prov, PROVIDER_CATALOG)
             s = LLMSettings(provider=prov, model="", base_url="")
             self.assertTrue(s.resolved_base_url().startswith("http"))
@@ -107,6 +107,20 @@ class TestLLMProviderCatalog(unittest.TestCase):
             base_url="https://proxy.example.com/v1/",
         )
         self.assertEqual(custom.resolved_base_url(), "https://proxy.example.com/v1")
+
+    def test_endpoint_join_and_ssl_context(self) -> None:
+        from otui.nl_parser import _build_ssl_context, _join_endpoint
+
+        self.assertEqual(
+            _join_endpoint("https://opencode.ai/zen/go/v1", "/chat/completions"),
+            "https://opencode.ai/zen/go/v1/chat/completions",
+        )
+        self.assertEqual(
+            _join_endpoint("https://opencode.ai/zen/go/v1/chat/completions", "/chat/completions"),
+            "https://opencode.ai/zen/go/v1/chat/completions",
+        )
+        ctx = _build_ssl_context()
+        self.assertGreater(ctx.cert_store_stats()["x509_ca"], 0)
 
 
 if __name__ == "__main__":

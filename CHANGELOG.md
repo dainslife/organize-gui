@@ -21,6 +21,15 @@
   2. `python3 scripts/build_app.py` (`otui.app` 번들 최신화 — `otui.app/Contents/Resources/app/otui`에 소스 코드가 복사되므로 코드 수정 후 반드시 재빌드 필요)
   3. `plutil -lint otui.app/Contents/Info.plist`
 
+## [0.4.3] - 2026-12-07
+
+### Fixed
+- **`otui/nl_parser.py`**: macOS `python.org` 빌드에서 기본 CA 번들이 비어 있어 발생하던 `SSL: CERTIFICATE_VERIFY_FAILED` 오류를 수정 — `certifi` 또는 macOS 시스템 `/etc/ssl/cert.pem`을 자동 로드하는 `_build_ssl_context()` 적용
+- **`otui/nl_parser.py`**: Base URL 입력란에 `/chat/completions`나 `/messages`까지 전체 경로를 붙여넣었을 때 경로가 이중으로 붙지 않도록 `_join_endpoint()` 처리
+
+### Added
+- **`otui/nl_parser.py`**: 프로바이더 카탈로그에 **OpenCode Go (`opencode_go`)** 프리셋(`https://opencode.ai/zen/go/v1`, `deepseek-v4.1-flash` 등) 추가
+
 ## [0.4.2] - 2026-12-07
 
 ### Added

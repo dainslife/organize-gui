@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import ssl
 import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
@@ -51,6 +52,13 @@ PROVIDER_CATALOG: dict[str, dict[str, Any]] = {
             "meta-llama/llama-3.3-70b-instruct",
         ],
         "env_var": "OPENROUTER_API_KEY",
+        "requires_key": True,
+    },
+    "opencode_go": {
+        "label": "OpenCode Go",
+        "default_base_url": "https://opencode.ai/zen/go/v1",
+        "models": ["deepseek-v4.1-flash", "kimi-k2.6", "glm-5.1", "mimo-v2.5"],
+        "env_var": "OPENCODE_API_KEY",
         "requires_key": True,
     },
     "ollama": {
@@ -340,15 +348,50 @@ def parse_local_nl(prompt: str) -> ParseResult:
     )
 
 
+def _build_ssl_context() -> ssl.SSLContext:
+    """Build a verified SSLContext that works with macOS python.org installs.
+
+    python.org macOS builds often have default cafile=None unless
+    Install Certificates.command was run; fall back to certifi or /etc/ssl/cert.pem.
+    """
+    if ssl.get_default_verify_paths().cafile:
+        return ssl.create_default_context()
+    try:
+        import certifi  # type: ignore[import-not-found]
+
+        ca_path = certifi.where()
+        if ca_path and os.path.exists(ca_path):
+            return ssl.create_default_context(cafile=ca_path)
+    except Exception:
+        pass
+    for candidate in (
+        "/etc/ssl/cert.pem",
+        "/opt/homebrew/etc/openssl@3/cert.pem",
+        "/usr/local/etc/openssl@3/cert.pem",
+    ):
+        if os.path.exists(candidate):
+            return ssl.create_default_context(cafile=candidate)
+    return ssl.create_default_context()
+
+
+def _join_endpoint(base: str, suffix: str) -> str:
+    """Append endpoint suffix unless the user already pasted the full endpoint URL."""
+    clean_base = base.rstrip("/")
+    clean_suffix = "/" + suffix.lstrip("/")
+    if clean_base.endswith(clean_suffix):
+        return clean_base
+    return clean_base + clean_suffix
+
+
 def _http_post_json(url: str, headers: dict[str, str], payload: dict[str, Any]) -> dict[str, Any]:
     req = urllib.request.Request(
         url,
         data=json.dumps(payload).encode("utf-8"),
-        headers={"Content-Type": "application/json", **headers},
+        headers={"Content-Type": "application/json", "User-Agent": "otui/0.4", **headers},
         method="POST",
     )
     try:
-        with urllib.request.urlopen(req, timeout=45) as resp:
+        with urllib.request.urlopen(req, timeout=45, context=_build_ssl_context()) as resp:
             return json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as exc:
         body = exc.read().decode("utf-8", errors="replace")
@@ -369,13 +412,13 @@ def _call_llm_provider(settings: LLMSettings, messages: list[dict[str, str]]) ->
 
     if meta["requires_key"] and not api_key:
         raise ValueError(
-            f"{meta['label']} API 키가 설정되지 않았습니다. 상단의 'LLM 설정...' 버튼에서 키를 입력해 주세요."
+            f"{meta['label']} API 키가 설정되지 않았습니다. 상단의 LLM 설정 버튼에서 키를 입력해 주세요."
         )
 
     if provider == "gemini":
         # Send the key via header instead of the URL query string so it never
         # lands in proxy/server access logs.
-        url = f"{base}/models/{model}:generateContent"
+        url = base if ":generateContent" in base else f"{base}/models/{model}:generateContent"
         headers = {"x-goog-api-key": api_key}
         contents = []
         for m in messages:
@@ -391,8 +434,8 @@ def _call_llm_provider(settings: LLMSettings, messages: list[dict[str, str]]) ->
         data = _http_post_json(url, headers, payload)
         return data["candidates"][0]["content"]["parts"][0]["text"]
 
-    if provider in {"openai", "openrouter", "ollama", "openai_compat"}:
-        url = f"{base}/chat/completions"
+    if provider in {"openai", "openrouter", "opencode_go", "ollama", "openai_compat"}:
+        url = _join_endpoint(base, "/chat/completions")
         headers: dict[str, str] = {}
         if api_key:
             headers["Authorization"] = f"Bearer {api_key}"
@@ -408,7 +451,7 @@ def _call_llm_provider(settings: LLMSettings, messages: list[dict[str, str]]) ->
         return data["choices"][0]["message"]["content"]
 
     if provider == "anthropic":
-        url = f"{base}/messages"
+        url = _join_endpoint(base, "/messages")
         headers = {
             "x-api-key": api_key,
             "anthropic-version": "2023-06-01",
