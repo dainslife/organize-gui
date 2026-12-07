@@ -4,10 +4,10 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "otui"
-version = "0.4.0"
-description = "Lightweight TUI and local Web GUI editor for tfeldmann/organize"
+description = "Native macOS GUI and optional TUI editor for tfeldmann/organize"
 readme = "README.md"
 requires-python = ">=3.10"
+dynamic = ["version"]
 dependencies = [
     "PyYAML>=6.0",
 ]
@@ -17,3 +17,6 @@ otui = "otui.cli:main"
 
 [tool.setuptools.packages.find]
 include = ["otui*"]
+
+[tool.setuptools.dynamic]
+version = {attr = "otui.__version__"}

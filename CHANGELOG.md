@@ -21,6 +21,56 @@
   2. `python3 scripts/build_app.py` (`otui.app` 번들 최신화 — `otui.app/Contents/Resources/app/otui`에 소스 코드가 복사되므로 코드 수정 후 반드시 재빌드 필요)
   3. `plutil -lint otui.app/Contents/Info.plist`
 
+## [0.5.0] - 2026-12-07
+
+### Added
+- **`otui/scheduler_launchd.py`**: macOS 네이티브 `launchd` (`~/Library/LaunchAgents/dev.otui.organize.plist`) 스케줄러 구현 — 앱이 꺼져 있어도 대기 메모리 0MB로 동작
+  - 4가지 모드 지원: 주기 실행(`StartInterval`), 매일 시각(`StartCalendarInterval`), 매주 요일·시각, 폴더 변경 감지(`WatchPaths` + `ThrottleInterval: 10`)
+  - 원자적 plist 쓰기 + `launchctl bootstrap/bootout` 연동 + 로그 조회(`~/Library/Logs/otui-schedule.log`)
+- **`otui/gui.py`**: 상단 툴바에 `자동 실행: ON/OFF` 버튼 및 스케줄 설정 창 추가
+- **`tests/test_scheduler_launchd.py`**: 4개 모드 plist 생성, 왕복 로드, 규칙 폴더 추출, `launchctl` 모킹 단위 테스트 4종 추가
+
+## [0.4.4] - 2026-12-07
+
+### Fixed
+- **`otui/nl_parser.py`**: OpenCode Go 엔드포인트(`opencode_go` 또는 `opencode.ai` 호스트) 호출 시 필수 라우팅 헤더인 `x-opencode-session`을 자동 전송하도록 수정 (`400 MissingSessionID` 해결)
+
+## [0.4.3] - 2026-12-07
+
+### Fixed
+- **`otui/nl_parser.py`**: macOS `python.org` 빌드에서 기본 CA 번들이 비어 있어 발생하던 `SSL: CERTIFICATE_VERIFY_FAILED` 오류를 수정 — `certifi` 또는 macOS 시스템 `/etc/ssl/cert.pem`을 자동 로드하는 `_build_ssl_context()` 적용
+- **`otui/nl_parser.py`**: Base URL 입력란에 `/chat/completions`나 `/messages`까지 전체 경로를 붙여넣었을 때 경로가 이중으로 붙지 않도록 `_join_endpoint()` 처리
+
+### Added
+- **`otui/nl_parser.py`**: 프로바이더 카탈로그에 **OpenCode Go (`opencode_go`)** 프리셋(`https://opencode.ai/zen/go/v1`, `deepseek-v4.1-flash` 등) 추가
+
+## [0.4.2] - 2026-12-07
+
+### Added
+- **`otui/nl_parser.py` / `otui/gui.py`**: 멀티 프로바이더 LLM 설정 강화
+  - 6개 제공자 카탈로그(`gemini`, `openai`, `anthropic`, `openrouter`, `ollama`, `openai_compat`) 및 제공자별 추천 모델 드롭다운(자유 입력 겸용) 지원
+  - 모든 제공자에서 커스텀 Base URL(프록시·게이트웨이·로컬 서버) 오버라이드 지원 및 API 키 표시/숨김 토글, 현재 선택된 프로바이더/모델 표시 버튼 추가
+- **`tests/test_nl_harness.py`**: `PDF/DOCX`, `2026/12/07` 오탐 방지 및 절대경로 목적지, 멀티 프로바이더 엔드포인트 해석 단위 테스트 추가
+
+### Fixed
+- **`otui/nl_parser.py`**: `abs_path_pattern` 끝 수량자를 `*`에서 `+`로 수정해 1세그먼트(`/DOCX`) 오탐을 차단하고, 모든 세그먼트가 숫자인 경로(`/12/07`)를 제외하는 `_is_valid_abs_path()` 필터를 추가
+
+## [0.4.1] - 2026-12-07
+
+### Fixed
+- **`otui/nl_parser.py`**: "빈 폴더" 요청이 `empty` 필터 없이 `targets: dirs` 규칙을 만들어 빈 폴더가 아닌 **모든 폴더**를 대상으로 하던 치명적 버그 수정 (`organize sim`으로 실증, 회귀 테스트 추가)
+- **`otui/nl_parser.py`**: 영어 문장(`move ... to ~/X`)에서 목적지가 출발지 목록에 포함되고 파일이 기본 폴더로 이동하던 출발지/목적지 반전 수정. "24/7" 같은 표현이 `/7` 경로로 오탐되던 문제도 함께 수정 (영어 절대경로 목적지 지원 추가)
+- **`otui/config.py`**: `normalize_rule`이 구버전 `folders` 키를 제거하지 않아 otui 자체 하네스가 오류로 판정하는 config가 저장되던 문제 수정
+- **`otui/gui.py` / `otui/tui.py`**: 손상된 config.yaml이 있으면 앱이 traceback으로 죽던 문제 수정 — 오류 안내 후 새 시작 설정으로 진행 (저장 시 기존 파일은 `.bak`으로 보존)
+- **`otui/tui.py`**: 존재하지 않는 `otui --web` 안내 문구 제거. `pyproject.toml`/`otui/__init__.py`의 "Web GUI" 설명 수정
+
+### Changed
+- **`otui/config.py`**: `save_config`를 원자적 쓰기(임시 파일 + `os.replace`)로 변경. 오류를 던지지 않는 `load_config_safely` 추가
+- **`otui/gui.py`**: 로컬 자연어 파싱도 백그라운드 스레드로 실행 (`organize check` 서브프로세스가 UI를 막지 않음)
+- **`otui/nl_parser.py`**: Gemini API 키를 URL 쿼리 대신 `x-goog-api-key` 헤더로 전송. `settings.json`을 0o600 선-적용 + 원자적 쓰기로 저장
+- **`scripts/build_app.py` / `pyproject.toml`**: 버전을 `otui.__version__` 단일 소스로 정리 (dynamic version)
+- **`otui/harness.py`**: 시스템 프롬프트의 허용 키 목록에 `max_depth`, `system_files` 추가 (검증기 화이트리스트와 일치)
+
 ## [0.4.0] - 2026-12-07
 
 ### Added

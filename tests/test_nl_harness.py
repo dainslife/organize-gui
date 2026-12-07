@@ -5,7 +5,7 @@ from __future__ import annotations
 import unittest
 
 from otui.harness import sanitize_and_validate_rule
-from otui.nl_parser import parse_local_nl
+from otui.nl_parser import LLMSettings, PROVIDER_CATALOG, parse_local_nl
 
 
 class TestSyntaxHarness(unittest.TestCase):
@@ -51,6 +51,36 @@ class TestLocalNLParser(unittest.TestCase):
         self.assertIn({"lastmodified": {"days": 7, "mode": "older"}}, res.rule["filters"])
         self.assertEqual(res.rule["actions"], ["trash"])
 
+    def test_parse_empty_folder_adds_empty_filter(self) -> None:
+        """'빈 폴더' prompts must yield the `empty` filter, not an unfiltered dirs rule."""
+        res = parse_local_nl("바탕화면의 빈 폴더들 제거")
+        self.assertEqual(res.rule["targets"], "dirs")
+        self.assertIn("empty", res.rule["filters"])
+        self.assertEqual(res.rule["actions"], ["trash"])
+
+    def test_parse_english_move_to_dest(self) -> None:
+        """English 'to <path>' must become the move destination, never a source."""
+        res = parse_local_nl("move all png files from downloads to ~/Desktop/Sorted")
+        self.assertEqual(res.rule["locations"], ["~/Downloads"])
+        self.assertEqual(
+            res.rule["actions"],
+            [{"move": {"dest": "~/Desktop/Sorted/", "on_conflict": "rename_new"}}],
+        )
+
+    def test_slash_phrases_and_dates_not_treated_as_paths(self) -> None:
+        """Phrases like '24/7', 'PDF/DOCX', and '2026/12/07' must not become source locations."""
+        for prompt in ("24/7 자동으로 정리해줘", "PDF/DOCX 정리해줘", "2026/12/07 백업 정리"):
+            res = parse_local_nl(prompt)
+            self.assertEqual(res.rule["locations"], ["~/Downloads"], msg=f"Failed for: {prompt}")
+
+    def test_parse_absolute_path_destination_still_works(self) -> None:
+        res = parse_local_nl("move raw camera files to /Users/example/Pictures/Raw")
+        self.assertEqual(res.rule["locations"], ["~/Downloads"])
+        self.assertEqual(
+            res.rule["actions"],
+            [{"move": {"dest": "/Users/example/Pictures/Raw/", "on_conflict": "rename_new"}}],
+        )
+
     def test_parse_screenshot_move_and_size(self) -> None:
         res = parse_local_nl("바탕화면의 5MB 이상 png 스크린샷을 ~/Desktop/Screenshots로 이동")
         self.assertEqual(res.rule["locations"], ["~/Desktop"])
@@ -61,6 +91,56 @@ class TestLocalNLParser(unittest.TestCase):
             res.rule["actions"],
             [{"move": {"dest": "~/Desktop/Screenshots/", "on_conflict": "rename_new"}}],
         )
+
+
+class TestLLMProviderCatalog(unittest.TestCase):
+    def test_all_providers_resolve_default_and_custom_endpoints(self) -> None:
+        for prov in ("gemini", "openai", "anthropic", "openrouter", "opencode_go", "ollama", "openai_compat"):
+            self.assertIn(prov, PROVIDER_CATALOG)
+            s = LLMSettings(provider=prov, model="", base_url="")
+            self.assertTrue(s.resolved_base_url().startswith("http"))
+            self.assertTrue(len(s.resolved_model()) > 0)
+
+        custom = LLMSettings(
+            provider="anthropic",
+            model="claude-sonnet-4-0",
+            base_url="https://proxy.example.com/v1/",
+        )
+        self.assertEqual(custom.resolved_base_url(), "https://proxy.example.com/v1")
+
+    def test_endpoint_join_and_ssl_context(self) -> None:
+        from otui.nl_parser import _build_ssl_context, _join_endpoint
+
+        self.assertEqual(
+            _join_endpoint("https://opencode.ai/zen/go/v1", "/chat/completions"),
+            "https://opencode.ai/zen/go/v1/chat/completions",
+        )
+        self.assertEqual(
+            _join_endpoint("https://opencode.ai/zen/go/v1/chat/completions", "/chat/completions"),
+            "https://opencode.ai/zen/go/v1/chat/completions",
+        )
+        ctx = _build_ssl_context()
+        self.assertGreater(ctx.cert_store_stats()["x509_ca"], 0)
+
+    def test_opencode_go_sends_session_header(self) -> None:
+        from unittest.mock import patch
+        from otui.nl_parser import _call_llm_provider
+
+        captured: dict[str, object] = {}
+
+        def fake_post(url: str, headers: dict[str, str], payload: dict[str, object]) -> dict[str, object]:
+            captured["url"] = url
+            captured["headers"] = headers
+            return {"choices": [{"message": {"content": "name: test\nlocations: [~/Downloads]\nactions: [trash]"}}]}
+
+        settings = LLMSettings(provider="opencode_go", api_key="sk-test", model="deepseek-v4.1-flash")
+        with patch("otui.nl_parser._http_post_json", side_effect=fake_post):
+            _call_llm_provider(settings, [{"role": "user", "content": "hi"}])
+
+        headers = captured["headers"]
+        assert isinstance(headers, dict)
+        self.assertIn("x-opencode-session", headers)
+        self.assertTrue(str(headers["x-opencode-session"]).startswith("otui-"))
 
 
 if __name__ == "__main__":

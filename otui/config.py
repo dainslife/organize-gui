@@ -151,6 +151,19 @@ def load_config(path: Path) -> tuple[dict[str, Any], bool]:
     return data, True
 
 
+def load_config_safely(path: Path) -> tuple[dict[str, Any], bool, str | None]:
+    """`load_config` that never raises: returns (data, existed, error_message).
+
+    On a malformed config the app still starts with a fresh starter config;
+    the corrupt file is left untouched (the next save will copy it to .bak).
+    """
+    try:
+        data, existed = load_config(path)
+        return data, existed, None
+    except Exception as exc:
+        return default_config(), False, str(exc)
+
+
 def dump_yaml(data: Any) -> str:
     """Serialize Python data to readable YAML."""
     return yaml.safe_dump(
@@ -171,7 +184,14 @@ def save_config(path: Path, data: dict[str, Any], create_backup: bool = True) ->
         shutil.copy2(path, backup_path)
 
     rendered = dump_yaml(data)
-    path.write_text(rendered, encoding="utf-8")
+    # Atomic write: write a sibling temp file, then os.replace so readers
+    # never observe a half-written config.yaml after a crash or power loss.
+    tmp_path = path.with_name(path.name + ".tmp")
+    try:
+        tmp_path.write_text(rendered, encoding="utf-8")
+        os.replace(tmp_path, path)
+    finally:
+        tmp_path.unlink(missing_ok=True)
     return backup_path
 
 
@@ -186,6 +206,9 @@ def normalize_rule(rule: dict[str, Any]) -> dict[str, Any]:
             out["locations"] = out["folders"]
         else:
             out["locations"] = ["~/Downloads"]
+    # `folders` is invalid in organize v3 — drop it after migration so saved
+    # configs don't contain a key otui's own harness rejects.
+    out.pop("folders", None)
     if isinstance(out["locations"], str):
         out["locations"] = [out["locations"]]
     out.setdefault("filters", [])

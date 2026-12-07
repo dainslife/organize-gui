@@ -75,7 +75,7 @@ Convert the user's natural language request into ONE valid `organize` v3 YAML ru
 STRICT OUTPUT RULES:
 1. Output ONLY valid YAML for a single rule mapping (no prose, no explanations, no markdown outside optional ```yaml fences).
 2. Use ONLY `organize` v3 syntax:
-   - Allowed top-level rule keys: name, enabled, locations, subfolders, targets, filter_mode, tags, filters, actions.
+   - Allowed top-level rule keys: name, enabled, locations, subfolders, max_depth, targets, filter_mode, tags, system_files, filters, actions.
    - `locations` MUST be a list of paths (e.g., `["~/Downloads"]`). NEVER use `folders` (v1 deprecated).
    - `targets` must be `files` or `dirs`. `filter_mode` must be `all`, `any`, or `none`.
 3. Allowed filters ONLY:

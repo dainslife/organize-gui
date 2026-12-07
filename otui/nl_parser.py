@@ -5,8 +5,10 @@ from __future__ import annotations
 import json
 import os
 import re
+import ssl
 import urllib.error
 import urllib.request
+import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -18,12 +20,67 @@ from otui.harness import (
 )
 
 SETTINGS_PATH = Path.home() / ".config" / "otui" / "settings.json"
+_OPENCODE_SESSION_ID = f"otui-{uuid.uuid4().hex[:12]}"
+
+PROVIDER_CATALOG: dict[str, dict[str, Any]] = {
+    "gemini": {
+        "label": "Google Gemini",
+        "default_base_url": "https://generativelanguage.googleapis.com/v1beta",
+        "models": ["gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash"],
+        "env_var": "GEMINI_API_KEY",
+        "requires_key": True,
+    },
+    "openai": {
+        "label": "OpenAI",
+        "default_base_url": "https://api.openai.com/v1",
+        "models": ["gpt-4o-mini", "gpt-4o", "gpt-4.1-mini", "gpt-4.1"],
+        "env_var": "OPENAI_API_KEY",
+        "requires_key": True,
+    },
+    "anthropic": {
+        "label": "Anthropic Claude",
+        "default_base_url": "https://api.anthropic.com/v1",
+        "models": ["claude-3-5-haiku-latest", "claude-3-7-sonnet-latest", "claude-sonnet-4-0"],
+        "env_var": "ANTHROPIC_API_KEY",
+        "requires_key": True,
+    },
+    "openrouter": {
+        "label": "OpenRouter",
+        "default_base_url": "https://openrouter.ai/api/v1",
+        "models": [
+            "google/gemini-2.5-flash",
+            "anthropic/claude-3.5-haiku",
+            "openai/gpt-4o-mini",
+            "meta-llama/llama-3.3-70b-instruct",
+        ],
+        "env_var": "OPENROUTER_API_KEY",
+        "requires_key": True,
+    },
+    "opencode_go": {
+        "label": "OpenCode Go",
+        "default_base_url": "https://opencode.ai/zen/go/v1",
+        "models": ["deepseek-v4.1-flash", "kimi-k2.6", "glm-5.1", "mimo-v2.5"],
+        "env_var": "OPENCODE_API_KEY",
+        "requires_key": True,
+    },
+    "ollama": {
+        "label": "Ollama (로컬)",
+        "default_base_url": "http://localhost:11434/v1",
+        "models": ["llama3.2", "qwen2.5:7b", "gemma3:4b", "mistral"],
+        "env_var": "",
+        "requires_key": False,
+    },
+    "openai_compat": {
+        "label": "OpenAI 호환 커스텀 (LM Studio / vLLM / Groq 등)",
+        "default_base_url": "http://localhost:1234/v1",
+        "models": ["local-model"],
+        "env_var": "OPENAI_API_KEY",
+        "requires_key": False,
+    },
+}
 
 DEFAULT_MODELS: dict[str, str] = {
-    "gemini": "gemini-2.5-flash",
-    "openai": "gpt-4o-mini",
-    "anthropic": "claude-3-5-haiku-latest",
-    "openai_compat": "llama3.1",
+    key: meta["models"][0] for key, meta in PROVIDER_CATALOG.items()
 }
 
 KNOWN_EXTENSIONS: set[str] = {
@@ -37,21 +94,26 @@ KNOWN_EXTENSIONS: set[str] = {
 
 @dataclass
 class LLMSettings:
-    provider: str = "gemini"  # gemini | openai | anthropic | openai_compat
+    provider: str = "gemini"
     api_key: str = ""
     model: str = "gemini-2.5-flash"
-    base_url: str = ""  # Optional for openai_compat (e.g. http://localhost:11434/v1)
+    base_url: str = ""
 
     def resolved_api_key(self) -> str:
         if self.api_key.strip():
             return self.api_key.strip()
-        env_map = {
-            "gemini": "GEMINI_API_KEY",
-            "openai": "OPENAI_API_KEY",
-            "anthropic": "ANTHROPIC_API_KEY",
-            "openai_compat": "OPENAI_API_KEY",
-        }
-        return os.environ.get(env_map.get(self.provider, ""), "").strip()
+        env_var = PROVIDER_CATALOG.get(self.provider, {}).get("env_var", "")
+        return os.environ.get(env_var, "").strip() if env_var else ""
+
+    def resolved_base_url(self) -> str:
+        if self.base_url.strip():
+            return self.base_url.strip().rstrip("/")
+        return str(PROVIDER_CATALOG.get(self.provider, {}).get("default_base_url", "")).rstrip("/")
+
+    def resolved_model(self) -> str:
+        if self.model.strip():
+            return self.model.strip()
+        return DEFAULT_MODELS.get(self.provider, "gemini-2.5-flash")
 
 
 @dataclass
@@ -68,6 +130,8 @@ def load_llm_settings(path: Path = SETTINGS_PATH) -> LLMSettings:
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
         provider = str(raw.get("provider", "gemini"))
+        if provider not in PROVIDER_CATALOG:
+            provider = "openai_compat"
         return LLMSettings(
             provider=provider,
             api_key=str(raw.get("api_key", "")),
@@ -83,14 +147,29 @@ def save_llm_settings(settings: LLMSettings, path: Path = SETTINGS_PATH) -> None
     payload = {
         "provider": settings.provider,
         "api_key": settings.api_key.strip(),
-        "model": settings.model.strip() or DEFAULT_MODELS.get(settings.provider, ""),
+        "model": settings.resolved_model(),
         "base_url": settings.base_url.strip(),
     }
-    path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    # Atomic + permission-safe write: the temp file is created 0o600 from the
+    # start (never world-readable), then atomically replaces the target.
+    tmp_path = path.with_name(path.name + ".tmp")
     try:
-        os.chmod(path, 0o600)
-    except OSError:
-        pass
+        fd = os.open(tmp_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as fp:
+            fp.write(json.dumps(payload, ensure_ascii=False, indent=2))
+        os.replace(tmp_path, path)
+    finally:
+        tmp_path.unlink(missing_ok=True)
+
+
+def _is_valid_abs_path(candidate: str) -> bool:
+    """Reject numeric-only slash matches like '/12/07' (from dates such as '2026/12/07')."""
+    if candidate.startswith("~/"):
+        return True
+    segments = [seg for seg in candidate.strip("/").split("/") if seg]
+    if len(segments) < 2:
+        return False
+    return not all(seg.isdigit() for seg in segments)
 
 
 def parse_local_nl(prompt: str) -> ParseResult:
@@ -107,18 +186,28 @@ def parse_local_nl(prompt: str) -> ParseResult:
     actions: list[Any] = []
 
     # 1. Detect explicit destination path (e.g., "~/Desktop/Screenshots로 이동")
-    explicit_paths = re.findall(r"(~\/[^\s,\"'으로로에]+|\/[A-Za-z0-9._\-\/]+)", text)
+    # Absolute paths require >= 2 segments (`+`) with a 2+ char first segment,
+    # and all-numeric matches like "/12/07" (from "2026/12/07") are filtered out.
+    abs_path_pattern = r"\/[A-Za-z0-9._\-]{2,}(?:\/[A-Za-z0-9._\-]+)+"
+    raw_explicit_paths = re.findall(r"(~\/[^\s,\"'으로에]+|" + abs_path_pattern + r")", text)
+    explicit_paths = [p for p in raw_explicit_paths if _is_valid_abs_path(p)]
     dest_path: str | None = None
     source_locations: list[str] = []
 
     dest_match = re.search(
-        r"(~\/[^\s,\"']+?)\s*(?:으?로\s*(?:이동|옮|복사|정리))", text
+        r"(?:(~\/[^\s,\"']+?|" + abs_path_pattern + r")\s*으?로\s*(?:이동|옮|복사|정리)"
+        r"|\b(?:to|into)\s+(~\/[^\s,\"']+|" + abs_path_pattern + r"))",
+        text,
     )
+    matched_dest: str | None = None
     if dest_match:
-        dest_path = dest_match.group(1).rstrip("/") + "/"
+        candidate = dest_match.group(1) or dest_match.group(2)
+        if candidate and _is_valid_abs_path(candidate):
+            matched_dest = candidate
+            dest_path = candidate.rstrip("/") + "/"
 
     # Map Korean/English folder aliases for source locations (excluding the destination path text)
-    source_text = text.replace(dest_match.group(1), "") if dest_match else text
+    source_text = text.replace(matched_dest, "") if matched_dest else text
     source_lower = source_text.lower()
     folder_aliases = [
         (["다운로드", "다운받은", "downloads"], "~/Downloads"),
@@ -207,7 +296,7 @@ def parse_local_nl(prompt: str) -> ParseResult:
 
     if any(k in lower for k in ("중복", "duplicate")):
         filters.append("duplicate")
-    if any(k in lower for k in ("빈 파일", "비어있는", "empty")):
+    if any(k in lower for k in ("빈 파일", "빈 폴더", "빈폴더", "비어있는", "empty")):
         filters.append("empty")
 
     # 6. Action detection
@@ -261,15 +350,50 @@ def parse_local_nl(prompt: str) -> ParseResult:
     )
 
 
+def _build_ssl_context() -> ssl.SSLContext:
+    """Build a verified SSLContext that works with macOS python.org installs.
+
+    python.org macOS builds often have default cafile=None unless
+    Install Certificates.command was run; fall back to certifi or /etc/ssl/cert.pem.
+    """
+    if ssl.get_default_verify_paths().cafile:
+        return ssl.create_default_context()
+    try:
+        import certifi  # type: ignore[import-not-found]
+
+        ca_path = certifi.where()
+        if ca_path and os.path.exists(ca_path):
+            return ssl.create_default_context(cafile=ca_path)
+    except Exception:
+        pass
+    for candidate in (
+        "/etc/ssl/cert.pem",
+        "/opt/homebrew/etc/openssl@3/cert.pem",
+        "/usr/local/etc/openssl@3/cert.pem",
+    ):
+        if os.path.exists(candidate):
+            return ssl.create_default_context(cafile=candidate)
+    return ssl.create_default_context()
+
+
+def _join_endpoint(base: str, suffix: str) -> str:
+    """Append endpoint suffix unless the user already pasted the full endpoint URL."""
+    clean_base = base.rstrip("/")
+    clean_suffix = "/" + suffix.lstrip("/")
+    if clean_base.endswith(clean_suffix):
+        return clean_base
+    return clean_base + clean_suffix
+
+
 def _http_post_json(url: str, headers: dict[str, str], payload: dict[str, Any]) -> dict[str, Any]:
     req = urllib.request.Request(
         url,
         data=json.dumps(payload).encode("utf-8"),
-        headers={"Content-Type": "application/json", **headers},
+        headers={"Content-Type": "application/json", "User-Agent": "otui/0.4", **headers},
         method="POST",
     )
     try:
-        with urllib.request.urlopen(req, timeout=45) as resp:
+        with urllib.request.urlopen(req, timeout=45, context=_build_ssl_context()) as resp:
             return json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as exc:
         body = exc.read().decode("utf-8", errors="replace")
@@ -280,19 +404,24 @@ def _http_post_json(url: str, headers: dict[str, str], payload: dict[str, Any]) 
 
 def _call_llm_provider(settings: LLMSettings, messages: list[dict[str, str]]) -> str:
     provider = settings.provider
-    api_key = settings.resolved_api_key()
-    model = settings.model.strip() or DEFAULT_MODELS.get(provider, "gemini-2.5-flash")
+    meta = PROVIDER_CATALOG.get(provider)
+    if meta is None:
+        raise ValueError(f"지원하지 않는 LLM 제공자입니다: {provider}")
 
-    if provider != "openai_compat" and not api_key:
+    api_key = settings.resolved_api_key()
+    model = settings.resolved_model()
+    base = settings.resolved_base_url()
+
+    if meta["requires_key"] and not api_key:
         raise ValueError(
-            f"{provider} API 키가 설정되지 않았습니다. 상단의 'LLM 설정...' 버튼에서 키를 입력해 주세요."
+            f"{meta['label']} API 키가 설정되지 않았습니다. 상단의 LLM 설정 버튼에서 키를 입력해 주세요."
         )
 
     if provider == "gemini":
-        url = (
-            f"https://generativelanguage.googleapis.com/v1beta/models/"
-            f"{model}:generateContent?key={api_key}"
-        )
+        # Send the key via header instead of the URL query string so it never
+        # lands in proxy/server access logs.
+        url = base if ":generateContent" in base else f"{base}/models/{model}:generateContent"
+        headers = {"x-goog-api-key": api_key}
         contents = []
         for m in messages:
             if m["role"] == "system":
@@ -304,13 +433,19 @@ def _call_llm_provider(settings: LLMSettings, messages: list[dict[str, str]]) ->
             "contents": contents,
             "generationConfig": {"temperature": 0.1},
         }
-        data = _http_post_json(url, {}, payload)
+        data = _http_post_json(url, headers, payload)
         return data["candidates"][0]["content"]["parts"][0]["text"]
 
-    if provider in {"openai", "openai_compat"}:
-        base = (settings.base_url.strip() or "https://api.openai.com/v1").rstrip("/")
-        url = f"{base}/chat/completions"
-        headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
+    if provider in {"openai", "openrouter", "opencode_go", "ollama", "openai_compat"}:
+        url = _join_endpoint(base, "/chat/completions")
+        headers: dict[str, str] = {}
+        if api_key:
+            headers["Authorization"] = f"Bearer {api_key}"
+        if provider == "openrouter":
+            headers["HTTP-Referer"] = "https://github.com/tfeldmann/organize"
+            headers["X-Title"] = "otui"
+        if provider == "opencode_go" or "opencode.ai" in base.lower():
+            headers["x-opencode-session"] = _OPENCODE_SESSION_ID
         payload = {
             "model": model,
             "temperature": 0.1,
@@ -320,7 +455,7 @@ def _call_llm_provider(settings: LLMSettings, messages: list[dict[str, str]]) ->
         return data["choices"][0]["message"]["content"]
 
     if provider == "anthropic":
-        url = "https://api.anthropic.com/v1/messages"
+        url = _join_endpoint(base, "/messages")
         headers = {
             "x-api-key": api_key,
             "anthropic-version": "2023-06-01",
@@ -368,7 +503,7 @@ def generate_with_llm(prompt: str, settings: LLMSettings) -> ParseResult:
                 rule=rule,
                 source="llm",
                 warnings=warnings,
-                notes=f"LLM({settings.provider}/{settings.model}) + 문법 하네스 검증 통과{suffix}",
+                notes=f"LLM({settings.provider}/{settings.resolved_model()}) + 문법 하네스 검증 통과{suffix}",
             )
 
         last_errors = errors
