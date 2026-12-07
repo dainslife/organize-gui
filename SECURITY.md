@@ -1,0 +1,24 @@
+# Security Policy
+
+## Supported versions
+
+Security fixes are applied to `main` and released in the newest tagged version. Older releases do not receive patches.
+
+## Reporting a vulnerability
+
+Please do **not** open a public issue for security reports.
+
+- Preferred: open a **private** report via GitHub — if "Report a vulnerability" is available on this repository, use it.
+- Otherwise: contact the repository owner (**gmu-d**) directly, e.g. via a GitHub issue with minimal detail asking for a private channel, or by email once established.
+
+Please include: affected version/commit, reproduction steps, and impact. You can expect an initial response within 7 days.
+
+## Scope
+
+- `otui` package code, `scripts/build_app.py`, and the macOS bundle launcher.
+- Out of scope: the upstream [`organize` tool](https://github.com/tfeldmann/organize) (report there), and issues requiring a malicious local user (the app stores API keys at `~/.config/otui/settings.json` with `chmod 600`; a local attacker with your user privileges can read them regardless).
+
+## Notes
+
+- LLM API keys are stored locally only (never in this repository) and sent to the configured LLM provider over HTTPS.
+- Secret scanning is not available for this private repository on the current plan; history was audited manually (no secrets found).
