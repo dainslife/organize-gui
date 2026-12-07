@@ -40,7 +40,17 @@ uv tool install organize-tool
 pip install organize-tool
 ```
 
-### 2. `organize-gui` 실행 또는 `.app` 빌드
+### 2. organize-gui 설치
+```bash
+# Homebrew (개인 탭)
+brew install dainslife/tap/organize-gui
+
+# 또는 pip / uv
+pip install organize-gui        # 또는: uv tool install organize-gui
+```
+설치 후 터미널에서 `organize-gui`를 실행하면 GUI가 열립니다. (GUI를 닫고 규칙만 검사·시뮬레이션하려면 `organize-gui --tui`)
+
+### 3. 소스에서 실행 또는 `.app` 빌드
 ```bash
 # macOS .app 번들 빌드 후 실행
 python3 scripts/build_app.py

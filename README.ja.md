@@ -40,7 +40,17 @@ uv tool install organize-tool
 pip install organize-tool
 ```
 
-### 2. `organize-gui` のビルドと起動
+### 2. `organize-gui` のインストール
+```bash
+# Homebrew（個人タップ）
+brew install dainslife/tap/organize-gui
+
+# または pip / uv
+pip install organize-gui        # または: uv tool install organize-gui
+```
+ターミナルで `organize-gui` を実行すると GUI が起動します。
+
+### 3. ソースからのビルドと起動
 ```bash
 # macOS .app バンドルをビルドして起動
 python3 scripts/build_app.py
