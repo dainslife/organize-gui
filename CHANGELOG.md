@@ -21,7 +21,7 @@
   2. `python3 scripts/build_app.py` (`otui.app` 번들 최신화 — `otui.app/Contents/Resources/app/otui`에 소스 코드가 복사되므로 코드 수정 후 반드시 재빌드 필요)
   3. `plutil -lint otui.app/Contents/Info.plist`
 
-## [0.5.0-launchd] - 2026-12-07 (branch: `feat/schedule-launchd`)
+## [0.5.0] - 2026-12-07
 
 ### Added
 - **`otui/scheduler_launchd.py`**: macOS 네이티브 `launchd` (`~/Library/LaunchAgents/dev.otui.organize.plist`) 스케줄러 구현 — 앱이 꺼져 있어도 대기 메모리 0MB로 동작
