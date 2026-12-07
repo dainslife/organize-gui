@@ -1,0 +1,68 @@
+# Changelog & Agent Maintenance Guide
+
+이 문서는 `otui`의 버전별 변경 이력과 **후속 에이전트/개발자가 유지보수할 때 반드시 알아야 할 아키텍처·제약 사항**을 기록합니다.
+
+## Agent Maintenance Notes
+
+- **핵심 설계 원칙**
+  - 외부 GUI 프레임워크나 LLM SDK 의존성 없이 **Python 표준 라이브러리(`tkinter`, `curses`, `urllib`, `plistlib`, `zlib`) + `PyYAML`**만으로 동작해야 합니다.
+  - 기본 실행 모드(`otui` / `python3 -m otui` / `otui.app`)는 항상 **네이티브 GUI**이며, 터미널 TUI는 `--tui` 옵션으로만 유지합니다.
+  - LLM이 생성한 YAML은 반드시 `otui/harness.py`의 `sanitize_and_validate_rule()`을 통과해야 하며, `organize` v1/v2 구버전 키(`folders`, `filename`, `filesize`, `{trash: true}` 등)는 v3 문법으로 자동 보정하거나 차단합니다.
+- **모듈 구조**
+  - `otui/config.py`: `organize` 실행 파일 및 `config.yaml` 경로 탐색, YAML 로드/저장(`.bak` 자동 백업), `check`/`sim`/`run` 서브프로세스 래퍼, v3 필터/액션 프리셋 정의
+  - `otui/harness.py`: `organize` v3 문법 화이트리스트(`VALID_RULE_KEYS`, `VALID_FILTERS`, `VALID_ACTIONS`), 시스템 프롬프트(`ORGANIZE_V3_SYSTEM_PROMPT`), 결정론적 검증·자동 보정기, `organize check` 교차 검증
+  - `otui/nl_parser.py`: Cal366 스타일 오프라인 한/영 자연어 파서(`parse_local_nl`), 사용자 API 키 기반 LLM 생성기(`generate_with_llm`, 실패 시 하네스 오류 피드백 기반 1회 자동 재시도), `~/.config/otui/settings.json`(권한 `600`) 설정 관리
+  - `otui/gui.py`: Tkinter/ttk 네이티브 macOS GUI(상단 툴바, 자연어 규칙 생성 바, LLM 설정 모달, 규칙 목록, 규칙 편집기/전체 YAML/한글 사용 매뉴얼 탭, 비동기 실행 콘솔)
+  - `otui/tui.py`: 선택적 `curses` 기반 터미널 TUI (`--tui`)
+  - `otui/cli.py`, `otui/__main__.py`: CLI 진입점
+  - `scripts/build_app.py`: 순수 Python PNG/ICNS 아이콘 생성 + 자체 번들(`Contents/Resources/app/otui`)을 포함한 `otui.app` 빌드 스크립트
+- **수정 후 필수 검증 절차**
+  1. `python3 -m unittest discover -s tests -v` (전체 단위 테스트 통과 확인)
+  2. `python3 scripts/build_app.py` (`otui.app` 번들 최신화 — `otui.app/Contents/Resources/app/otui`에 소스 코드가 복사되므로 코드 수정 후 반드시 재빌드 필요)
+  3. `plutil -lint otui.app/Contents/Info.plist`
+
+## [0.4.0] - 2026-12-07
+
+### Added
+- **`otui/harness.py`**: `organize` v3 문법 하네스 구현
+  - 허용된 v3 규칙 키·필터·액션 화이트리스트 검증
+  - v1/v2 구버전 문법(`folders`→`locations`, `filename`→`name`, `filesize`→`size`, `{trash: true}`→`"trash"`, `{duplicate: true}`→`"duplicate"`) 자동 마이그레이션 및 경고 출력
+  - 제거된 플레이스홀더(`{basedir}`) 차단 및 `{now}`→`{now()}` 경고
+  - 로컬 `organize` CLI 설치 시 임시 파일 기반 `organize check` 교차 검증
+- **`otui/nl_parser.py`**: 이중 모드 자연어 규칙 생성 엔진 추가
+  - **로컬 파서(`parse_local_nl`)**: API 키 없이 한국어/영어 문장에서 폴더·확장자·경과일(`lastmodified`/`created`)·파일 크기(`size`)·이름 패턴·중복/빈 파일·액션(`trash`/`delete`/`move`/`copy`/`macos_tags`)을 즉시 추출
+  - **LLM 생성기(`generate_with_llm`)**: Gemini, OpenAI, Anthropic, OpenAI 호환 API(로컬 Ollama 등)를 표준 `urllib`로 호출하고, 하네스 검증 실패 시 오류를 되돌려 보내 1회 자동 복구 재시도
+  - API 키 및 모델 설정을 `~/.config/otui/settings.json`(`chmod 600`)에 로컬 저장하고 환경변수 폴백 지원
+- **`otui/gui.py`**: 상단 **자연어 규칙 생성 바**(`로컬 파서 (즉시)` / `LLM 생성 (하네스)` 모드 선택) 및 **LLM 설정...** 모달 창 통합
+- **`tests/test_nl_harness.py`**: 하네스 자동 보정·환각 필터 차단·로컬 한국어 자연어 파싱 단위 테스트 4종 추가
+
+### Fixed
+- 출발 폴더와 목적지 경로가 같은 상위 폴더(`~/Desktop` → `~/Desktop/Screenshots/`)일 때 출발 폴더가 누락되던 로컬 파서 버그 수정
+
+## [0.3.0] - 2026-12-07
+
+### Added
+- **`scripts/build_app.py`** 및 **`otui.app`**: macOS 네이티브 `.app` 번들 패키징 구현
+  - 순수 Python으로 32~512px PNG 기반 `AppIcon.icns` 생성(`iconutil` 샌드박스 제약 회피)
+  - `Contents/Resources/app/otui`에 패키지를 자체 번들하여 `/Applications`나 Dock으로 이동해도 독립 실행 가능
+  - Finder/Dock 실행 시 `/opt/homebrew/bin`, `/usr/local/bin`, `~/.local/bin`을 `PATH`에 포함하고 오류 로그를 `~/Library/Logs/otui.log`에 기록
+- **`otui/gui.py`**: GUI 내부에 **`사용 매뉴얼`** 탭(한글 레퍼런스) 및 원클릭 예제 규칙 추가 버튼(`+ 7일 지난 DMG 제거`, `+ 데스크톱 스크린샷 정리`, `+ 30일 지난 압축파일 정리`) 추가
+
+### Fixed
+- **`otui/config.py`**: `organize` v3 문법에 맞춰 `filename` 프리셋을 `name`으로 수정하고, 인자 없는 필터/액션(`trash`, `delete`, `duplicate`, `empty`)을 문자열 항목으로 삽입하도록 수정
+
+## [0.2.0] - 2026-12-07
+
+### Added
+- **`otui/gui.py`**: Python 내장 `tkinter`/`ttk` 기반 네이티브 macOS GUI 구현
+  - 파일 열기/다른 이름으로 저장 네이티브 다이얼로그, macOS 폴더 선택 창(`+ 폴더 선택...`), 규칙 목록 ON/OFF·복제·삭제·순서 이동, 규칙 편집기/전체 YAML 탭, 백그라운드 스레드 기반 비동기 `check`/`sim`/`run` 콘솔
+- **`otui.command`**: Finder 더블클릭용 셸 런처 추가
+
+### Changed
+- **`otui/cli.py`**: 플래그 없이 실행 시 GUI를 기본 모드로 전환하고 기존 TUI는 `--tui` 옵션으로 분리
+
+## [0.1.0] - 2026-12-07
+
+### Added
+- 프로젝트 초기 생성 (`pyproject.toml`, `otui/config.py`, `otui/tui.py`, `otui/cli.py`, `otui/__main__.py`, `tests/test_config.py`)
+- `organize` v3 `config.yaml` 자동 탐색, `.bak` 자동 백업 저장, `check`/`sim`/`run` CLI 래퍼 및 `curses` 기반 경량 TUI 구현

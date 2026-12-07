@@ -1,0 +1,386 @@
+"""Natural language rule parser (Cal366-style local parser + optional LLM with harness)."""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import urllib.error
+import urllib.request
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from otui.harness import (
+    ORGANIZE_V3_SYSTEM_PROMPT,
+    sanitize_and_validate_rule,
+    validate_with_organize_cli,
+)
+
+SETTINGS_PATH = Path.home() / ".config" / "otui" / "settings.json"
+
+DEFAULT_MODELS: dict[str, str] = {
+    "gemini": "gemini-2.5-flash",
+    "openai": "gpt-4o-mini",
+    "anthropic": "claude-3-5-haiku-latest",
+    "openai_compat": "llama3.1",
+}
+
+KNOWN_EXTENSIONS: set[str] = {
+    "dmg", "pkg", "zip", "tar", "gz", "tgz", "7z", "rar",
+    "pdf", "docx", "doc", "xlsx", "xls", "pptx", "ppt", "hwp", "txt", "md", "csv",
+    "png", "jpg", "jpeg", "gif", "webp", "heic", "svg", "psd", "raw",
+    "mp4", "mov", "mkv", "avi", "mp3", "wav", "m4a", "flac",
+    "crdownload", "download", "part",
+}
+
+
+@dataclass
+class LLMSettings:
+    provider: str = "gemini"  # gemini | openai | anthropic | openai_compat
+    api_key: str = ""
+    model: str = "gemini-2.5-flash"
+    base_url: str = ""  # Optional for openai_compat (e.g. http://localhost:11434/v1)
+
+    def resolved_api_key(self) -> str:
+        if self.api_key.strip():
+            return self.api_key.strip()
+        env_map = {
+            "gemini": "GEMINI_API_KEY",
+            "openai": "OPENAI_API_KEY",
+            "anthropic": "ANTHROPIC_API_KEY",
+            "openai_compat": "OPENAI_API_KEY",
+        }
+        return os.environ.get(env_map.get(self.provider, ""), "").strip()
+
+
+@dataclass
+class ParseResult:
+    rule: dict[str, Any]
+    source: str  # "local" | "llm"
+    warnings: list[str] = field(default_factory=list)
+    notes: str = ""
+
+
+def load_llm_settings(path: Path = SETTINGS_PATH) -> LLMSettings:
+    if not path.exists():
+        return LLMSettings()
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        provider = str(raw.get("provider", "gemini"))
+        return LLMSettings(
+            provider=provider,
+            api_key=str(raw.get("api_key", "")),
+            model=str(raw.get("model") or DEFAULT_MODELS.get(provider, "gemini-2.5-flash")),
+            base_url=str(raw.get("base_url", "")),
+        )
+    except Exception:
+        return LLMSettings()
+
+
+def save_llm_settings(settings: LLMSettings, path: Path = SETTINGS_PATH) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "provider": settings.provider,
+        "api_key": settings.api_key.strip(),
+        "model": settings.model.strip() or DEFAULT_MODELS.get(settings.provider, ""),
+        "base_url": settings.base_url.strip(),
+    }
+    path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    try:
+        os.chmod(path, 0o600)
+    except OSError:
+        pass
+
+
+def parse_local_nl(prompt: str) -> ParseResult:
+    """
+    Cal366-style deterministic Korean/English natural-language parser.
+    Works completely offline with zero API keys.
+    """
+    text = prompt.strip()
+    if not text:
+        raise ValueError("규칙 설명을 입력해 주세요.")
+
+    lower = text.lower()
+    filters: list[Any] = []
+    actions: list[Any] = []
+
+    # 1. Detect explicit destination path (e.g., "~/Desktop/Screenshots로 이동")
+    explicit_paths = re.findall(r"(~\/[^\s,\"'으로로에]+|\/[A-Za-z0-9._\-\/]+)", text)
+    dest_path: str | None = None
+    source_locations: list[str] = []
+
+    dest_match = re.search(
+        r"(~\/[^\s,\"']+?)\s*(?:으?로\s*(?:이동|옮|복사|정리))", text
+    )
+    if dest_match:
+        dest_path = dest_match.group(1).rstrip("/") + "/"
+
+    # Map Korean/English folder aliases for source locations (excluding the destination path text)
+    source_text = text.replace(dest_match.group(1), "") if dest_match else text
+    source_lower = source_text.lower()
+    folder_aliases = [
+        (["다운로드", "다운받은", "downloads"], "~/Downloads"),
+        (["바탕화면", "데스크톱", "데스크탑", "desktop"], "~/Desktop"),
+        (["문서", "documents"], "~/Documents"),
+        (["사진", "pictures"], "~/Pictures"),
+    ]
+    for keywords, folder in folder_aliases:
+        if any(k in source_lower for k in keywords):
+            if folder not in source_locations:
+                source_locations.append(folder)
+
+    for p in explicit_paths:
+        norm_p = p.rstrip("/")
+        if dest_path and norm_p == dest_path.rstrip("/"):
+            continue
+        if norm_p not in source_locations:
+            source_locations.append(norm_p)
+
+    if not source_locations:
+        source_locations = ["~/Downloads"]
+
+    # 2. Extensions
+    found_exts: list[str] = []
+    for token in re.findall(r"\.?([a-zA-Z0-9]{2,10})", lower):
+        if token in KNOWN_EXTENSIONS and token not in found_exts:
+            found_exts.append(token)
+    if "압축" in text and not any(e in found_exts for e in ("zip", "tar", "gz", "7z")):
+        found_exts.extend(["zip", "tar", "gz", "7z"])
+    if "이미지" in text and not any(e in found_exts for e in ("png", "jpg", "jpeg")):
+        found_exts.extend(["png", "jpg", "jpeg", "heic"])
+
+    if len(found_exts) == 1:
+        filters.append({"extension": found_exts[0]})
+    elif len(found_exts) > 1:
+        filters.append({"extension": found_exts})
+
+    # 3. Age / Time filter (e.g., "7일 지난", "30일 이상", "2주 지난", "24시간 지난", "older than 7 days")
+    age_days: int | None = None
+    age_hours: int | None = None
+    mode = "newer" if any(k in lower for k in ("이내", "최근", "newer", "within")) else "older"
+
+    m_day = re.search(r"(\d+)\s*(?:일|days?|d)\b", lower)
+    m_week = re.search(r"(\d+)\s*(?:주|주일|weeks?)", lower)
+    m_month = re.search(r"(\d+)\s*(?:개월|달|months?)", lower)
+    m_hour = re.search(r"(\d+)\s*(?:시간|hours?)", lower)
+
+    if m_day:
+        age_days = int(m_day.group(1))
+    elif m_week:
+        age_days = int(m_week.group(1)) * 7
+    elif m_month:
+        age_days = int(m_month.group(1)) * 30
+    elif m_hour:
+        age_hours = int(m_hour.group(1))
+
+    if age_days is not None or age_hours is not None:
+        time_key = "created" if any(k in text for k in ("생성", "만든", "만들어진")) else "lastmodified"
+        time_val: dict[str, Any] = {"mode": mode}
+        if age_days is not None:
+            time_val["days"] = age_days
+        if age_hours is not None:
+            time_val["hours"] = age_hours
+        filters.append({time_key: time_val})
+
+    # 4. Size filter (e.g., "100MB 이상", "1GB 초과", "50MB 이하")
+    m_size = re.search(r"(\d+(?:\.\d+)?)\s*(kb|mb|gb|tb)\s*(이상|초과|이하|미만)?", lower)
+    if m_size:
+        num, unit, cmp_word = m_size.group(1), m_size.group(2).upper(), m_size.group(3) or "이상"
+        op = "<=" if cmp_word == "이하" else "<" if cmp_word == "미만" else ">" if cmp_word == "초과" else ">="
+        filters.append({"size": f"{op} {num}{unit}"})
+
+    # 5. Filename / Screenshot / Duplicate / Empty / PDF content
+    if any(k in lower for k in ("스크린샷", "screenshot")):
+        filters.append({"name": {"contains": "Screenshot"}})
+    else:
+        quoted = re.search(r"['\"]([^'\"]+)['\"]", text)
+        if quoted and any(k in text for k in ("포함", "시작", "끝", "이름")):
+            q = quoted.group(1)
+            if "시작" in text:
+                filters.append({"name": {"startswith": q}})
+            elif "끝" in text:
+                filters.append({"name": {"endswith": q}})
+            else:
+                filters.append({"name": {"contains": q}})
+
+    if any(k in lower for k in ("중복", "duplicate")):
+        filters.append("duplicate")
+    if any(k in lower for k in ("빈 파일", "비어있는", "empty")):
+        filters.append("empty")
+
+    # 6. Action detection
+    if any(k in lower for k in ("영구 삭제", "완전 삭제", "영구제거", "permanently delete")):
+        actions.append("delete")
+    elif any(k in lower for k in ("제거", "삭제", "지워", "지우", "휴지통", "trash", "remove", "delete")):
+        actions.append("trash")
+    elif any(k in lower for k in ("복사", "백업", "copy", "backup")):
+        actions.append({"copy": {"dest": dest_path or "~/Downloads/Backup/", "on_conflict": "skip"}})
+    elif any(k in lower for k in ("이동", "옮겨", "옮기", "정리", "분류", "move", "sort")):
+        if not dest_path:
+            if any(k in lower for k in ("스크린샷", "screenshot")):
+                dest_path = "~/Desktop/Screenshots/"
+            elif found_exts:
+                dest_path = f"~/Downloads/{found_exts[0].upper()}/"
+            else:
+                dest_path = "~/Downloads/Sorted/"
+        actions.append({"move": {"dest": dest_path, "on_conflict": "rename_new"}})
+
+    if any(k in lower for k in ("태그", "tag")):
+        tag_m = re.search(r"['\"]([^'\"]+)['\"]", text)
+        actions.append({"macos_tags": [tag_m.group(1) if tag_m else "정리됨"]})
+
+    if not actions:
+        actions.append({"echo": "Matched: {path}"})
+
+    raw_rule: dict[str, Any] = {
+        "name": text[:48],
+        "enabled": True,
+        "locations": source_locations,
+        "subfolders": any(k in text for k in ("하위 폴더", "하위폴더", "서브폴더", "subfolders")),
+        "targets": "dirs" if any(k in text for k in ("빈 폴더", "폴더만")) else "files",
+        "filter_mode": "any" if "하나라도" in text else "all",
+        "filters": filters,
+        "actions": actions,
+    }
+
+    clean_rule, warnings, errors = sanitize_and_validate_rule(raw_rule)
+    if errors:
+        raise ValueError("로컬 파서 검증 오류: " + "; ".join(errors))
+
+    cli_err = validate_with_organize_cli(clean_rule)
+    if cli_err:
+        warnings.append(f"organize check 경고: {cli_err}")
+
+    return ParseResult(
+        rule=clean_rule,
+        source="local",
+        warnings=warnings,
+        notes="로컬 자연어 파서로 규칙을 생성했습니다.",
+    )
+
+
+def _http_post_json(url: str, headers: dict[str, str], payload: dict[str, Any]) -> dict[str, Any]:
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json", **headers},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=45) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        body = exc.read().decode("utf-8", errors="replace")
+        raise RuntimeError(f"LLM API HTTP {exc.code}: {body[:400]}") from exc
+    except urllib.error.URLError as exc:
+        raise RuntimeError(f"LLM API 연결 실패: {exc.reason}") from exc
+
+
+def _call_llm_provider(settings: LLMSettings, messages: list[dict[str, str]]) -> str:
+    provider = settings.provider
+    api_key = settings.resolved_api_key()
+    model = settings.model.strip() or DEFAULT_MODELS.get(provider, "gemini-2.5-flash")
+
+    if provider != "openai_compat" and not api_key:
+        raise ValueError(
+            f"{provider} API 키가 설정되지 않았습니다. 상단의 'LLM 설정...' 버튼에서 키를 입력해 주세요."
+        )
+
+    if provider == "gemini":
+        url = (
+            f"https://generativelanguage.googleapis.com/v1beta/models/"
+            f"{model}:generateContent?key={api_key}"
+        )
+        contents = []
+        for m in messages:
+            if m["role"] == "system":
+                continue
+            role = "model" if m["role"] == "assistant" else "user"
+            contents.append({"role": role, "parts": [{"text": m["content"]}]})
+        payload = {
+            "systemInstruction": {"parts": [{"text": ORGANIZE_V3_SYSTEM_PROMPT}]},
+            "contents": contents,
+            "generationConfig": {"temperature": 0.1},
+        }
+        data = _http_post_json(url, {}, payload)
+        return data["candidates"][0]["content"]["parts"][0]["text"]
+
+    if provider in {"openai", "openai_compat"}:
+        base = (settings.base_url.strip() or "https://api.openai.com/v1").rstrip("/")
+        url = f"{base}/chat/completions"
+        headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
+        payload = {
+            "model": model,
+            "temperature": 0.1,
+            "messages": messages,
+        }
+        data = _http_post_json(url, headers, payload)
+        return data["choices"][0]["message"]["content"]
+
+    if provider == "anthropic":
+        url = "https://api.anthropic.com/v1/messages"
+        headers = {
+            "x-api-key": api_key,
+            "anthropic-version": "2023-06-01",
+        }
+        user_msgs = [m for m in messages if m["role"] != "system"]
+        payload = {
+            "model": model,
+            "max_tokens": 1024,
+            "temperature": 0.1,
+            "system": ORGANIZE_V3_SYSTEM_PROMPT,
+            "messages": user_msgs,
+        }
+        data = _http_post_json(url, headers, payload)
+        return data["content"][0]["text"]
+
+    raise ValueError(f"지원하지 않는 LLM 제공자입니다: {provider}")
+
+
+def generate_with_llm(prompt: str, settings: LLMSettings) -> ParseResult:
+    """
+    Generate an organize v3 rule via LLM with strict syntax-harness validation
+    and 1 automatic repair retry if validation fails.
+    """
+    text = prompt.strip()
+    if not text:
+        raise ValueError("규칙 설명을 입력해 주세요.")
+
+    messages: list[dict[str, str]] = [
+        {"role": "system", "content": ORGANIZE_V3_SYSTEM_PROMPT},
+        {"role": "user", "content": f"다음 요청을 organize v3 규칙 YAML로 만들어줘:\n{text}"},
+    ]
+
+    last_errors: list[str] = []
+    for attempt in range(2):
+        raw_reply = _call_llm_provider(settings, messages)
+        rule, warnings, errors = sanitize_and_validate_rule(raw_reply)
+        if not errors:
+            cli_err = validate_with_organize_cli(rule)
+            if cli_err:
+                errors.append(f"organize check 실패: {cli_err}")
+
+        if not errors:
+            suffix = " (하네스 자동 복구 1회 적용)" if attempt > 0 else ""
+            return ParseResult(
+                rule=rule,
+                source="llm",
+                warnings=warnings,
+                notes=f"LLM({settings.provider}/{settings.model}) + 문법 하네스 검증 통과{suffix}",
+            )
+
+        last_errors = errors
+        messages.append({"role": "assistant", "content": raw_reply})
+        messages.append(
+            {
+                "role": "user",
+                "content": (
+                    "문법 하네스 검증에서 아래 오류가 발생했습니다. 오류를 모두 수정한 유효한 organize v3 YAML만 다시 출력하세요:\n- "
+                    + "\n- ".join(errors)
+                ),
+            }
+        )
+
+    raise RuntimeError("LLM 출력이 문법 하네스 검증을 통과하지 못했습니다:\n- " + "\n- ".join(last_errors))

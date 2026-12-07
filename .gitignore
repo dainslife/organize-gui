@@ -1,0 +1,15 @@
+# Build artifacts (rebuild with: python3 scripts/build_app.py)
+otui.app/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# macOS
+.DS_Store
+
+# Local tooling
+.venv/
