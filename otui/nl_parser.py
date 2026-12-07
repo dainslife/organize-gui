@@ -8,6 +8,7 @@ import re
 import ssl
 import urllib.error
 import urllib.request
+import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -19,6 +20,7 @@ from otui.harness import (
 )
 
 SETTINGS_PATH = Path.home() / ".config" / "otui" / "settings.json"
+_OPENCODE_SESSION_ID = f"otui-{uuid.uuid4().hex[:12]}"
 
 PROVIDER_CATALOG: dict[str, dict[str, Any]] = {
     "gemini": {
@@ -442,6 +444,8 @@ def _call_llm_provider(settings: LLMSettings, messages: list[dict[str, str]]) ->
         if provider == "openrouter":
             headers["HTTP-Referer"] = "https://github.com/tfeldmann/organize"
             headers["X-Title"] = "otui"
+        if provider == "opencode_go" or "opencode.ai" in base.lower():
+            headers["x-opencode-session"] = _OPENCODE_SESSION_ID
         payload = {
             "model": model,
             "temperature": 0.1,

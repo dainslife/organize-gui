@@ -21,6 +21,11 @@
   2. `python3 scripts/build_app.py` (`otui.app` 번들 최신화 — `otui.app/Contents/Resources/app/otui`에 소스 코드가 복사되므로 코드 수정 후 반드시 재빌드 필요)
   3. `plutil -lint otui.app/Contents/Info.plist`
 
+## [0.4.4] - 2026-12-07
+
+### Fixed
+- **`otui/nl_parser.py`**: OpenCode Go 엔드포인트(`opencode_go` 또는 `opencode.ai` 호스트) 호출 시 필수 라우팅 헤더인 `x-opencode-session`을 자동 전송하도록 수정 (`400 MissingSessionID` 해결)
+
 ## [0.4.3] - 2026-12-07
 
 ### Fixed

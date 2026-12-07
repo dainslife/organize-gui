@@ -122,6 +122,26 @@ class TestLLMProviderCatalog(unittest.TestCase):
         ctx = _build_ssl_context()
         self.assertGreater(ctx.cert_store_stats()["x509_ca"], 0)
 
+    def test_opencode_go_sends_session_header(self) -> None:
+        from unittest.mock import patch
+        from otui.nl_parser import _call_llm_provider
+
+        captured: dict[str, object] = {}
+
+        def fake_post(url: str, headers: dict[str, str], payload: dict[str, object]) -> dict[str, object]:
+            captured["url"] = url
+            captured["headers"] = headers
+            return {"choices": [{"message": {"content": "name: test\nlocations: [~/Downloads]\nactions: [trash]"}}]}
+
+        settings = LLMSettings(provider="opencode_go", api_key="sk-test", model="deepseek-v4.1-flash")
+        with patch("otui.nl_parser._http_post_json", side_effect=fake_post):
+            _call_llm_provider(settings, [{"role": "user", "content": "hi"}])
+
+        headers = captured["headers"]
+        assert isinstance(headers, dict)
+        self.assertIn("x-opencode-session", headers)
+        self.assertTrue(str(headers["x-opencode-session"]).startswith("otui-"))
+
 
 if __name__ == "__main__":
     unittest.main()
