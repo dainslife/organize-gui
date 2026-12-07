@@ -24,6 +24,7 @@ from otui.config import (
 from otui.nl_parser import (
     DEFAULT_MODELS,
     LLMSettings,
+    PROVIDER_CATALOG,
     generate_with_llm,
     load_llm_settings,
     parse_local_nl,
@@ -258,7 +259,11 @@ class OrganizeGUI(tk.Tk):
 
         self.btn_nl_go = ttk.Button(nl_bar, text="규칙 생성", command=self._generate_rule_from_nl)
         self.btn_nl_go.pack(side=tk.LEFT, padx=(0, 4))
-        ttk.Button(nl_bar, text="LLM 설정...", command=self._open_llm_settings_dialog).pack(side=tk.LEFT)
+        self.var_llm_btn = tk.StringVar()
+        self._update_llm_button_label()
+        ttk.Button(nl_bar, textvariable=self.var_llm_btn, command=self._open_llm_settings_dialog).pack(
+            side=tk.LEFT
+        )
 
         ttk.Separator(self, orient=tk.HORIZONTAL).pack(fill=tk.X)
 
@@ -947,10 +952,15 @@ class OrganizeGUI(tk.Tk):
         lines.append("\n상단의 '시뮬레이션' 버튼으로 결과를 먼저 확인해 보세요.")
         self._write_console("\n".join(lines), title="자연어 규칙 생성 완료")
 
+    def _update_llm_button_label(self) -> None:
+        model = self.llm_settings.resolved_model()
+        short_model = model if len(model) <= 22 else model[:19] + "..."
+        self.var_llm_btn.set(f"LLM: {self.llm_settings.provider}/{short_model}")
+
     def _open_llm_settings_dialog(self) -> None:
         dlg = tk.Toplevel(self)
-        dlg.title("LLM API 설정")
-        dlg.geometry("460x280")
+        dlg.title("LLM 프로바이더 및 엔드포인트 설정")
+        dlg.geometry("540x330")
         dlg.resizable(False, False)
         dlg.transient(self)
         dlg.grab_set()
@@ -959,40 +969,80 @@ class OrganizeGUI(tk.Tk):
         frm.pack(fill=tk.BOTH, expand=True)
         frm.columnconfigure(1, weight=1)
 
-        var_provider = tk.StringVar(value=self.llm_settings.provider)
-        var_model = tk.StringVar(value=self.llm_settings.model)
-        var_key = tk.StringVar(value=self.llm_settings.api_key)
-        var_base = tk.StringVar(value=self.llm_settings.base_url)
+        provider_keys = list(PROVIDER_CATALOG.keys())
+        provider_labels = [f"{PROVIDER_CATALOG[k]['label']} ({k})" for k in provider_keys]
+        label_to_key = dict(zip(provider_labels, provider_keys))
+        key_to_label = dict(zip(provider_keys, provider_labels))
 
-        ttk.Label(frm, text="제공자:").grid(row=0, column=0, sticky=tk.W, pady=5, padx=(0, 8))
+        cur_prov = self.llm_settings.provider if self.llm_settings.provider in PROVIDER_CATALOG else "gemini"
+        var_prov_label = tk.StringVar(value=key_to_label[cur_prov])
+        var_model = tk.StringVar(value=self.llm_settings.resolved_model())
+        var_key = tk.StringVar(value=self.llm_settings.api_key)
+        var_base = tk.StringVar(value=self.llm_settings.resolved_base_url())
+        var_show_key = tk.BooleanVar(value=False)
+        var_hint = tk.StringVar()
+
+        ttk.Label(frm, text="프로바이더:").grid(row=0, column=0, sticky=tk.W, pady=5, padx=(0, 8))
         cb_prov = ttk.Combobox(
             frm,
-            textvariable=var_provider,
-            values=("gemini", "openai", "anthropic", "openai_compat"),
+            textvariable=var_prov_label,
+            values=provider_labels,
             state="readonly",
         )
         cb_prov.grid(row=0, column=1, sticky=tk.EW, pady=5)
 
+        ttk.Label(frm, text="모델 (선택/직접 입력):").grid(row=1, column=0, sticky=tk.W, pady=5, padx=(0, 8))
+        cb_model = ttk.Combobox(
+            frm,
+            textvariable=var_model,
+            values=PROVIDER_CATALOG[cur_prov]["models"],
+            state="normal",
+        )
+        cb_model.grid(row=1, column=1, sticky=tk.EW, pady=5)
+
+        ttk.Label(frm, text="엔드포인트 (Base URL):").grid(row=2, column=0, sticky=tk.W, pady=5, padx=(0, 8))
+        ttk.Entry(frm, textvariable=var_base).grid(row=2, column=1, sticky=tk.EW, pady=5)
+
+        ttk.Label(frm, text="API Key:").grid(row=3, column=0, sticky=tk.W, pady=5, padx=(0, 8))
+        key_row = ttk.Frame(frm)
+        key_row.grid(row=3, column=1, sticky=tk.EW, pady=5)
+        ent_key = ttk.Entry(key_row, textvariable=var_key, show="*")
+        ent_key.pack(side=tk.LEFT, fill=tk.X, expand=True)
+
+        def toggle_key_visibility() -> None:
+            ent_key.configure(show="" if var_show_key.get() else "*")
+
+        ttk.Checkbutton(key_row, text="표시", variable=var_show_key, command=toggle_key_visibility).pack(
+            side=tk.LEFT, padx=(6, 0)
+        )
+
+        def refresh_hint(prov_key: str) -> None:
+            meta = PROVIDER_CATALOG[prov_key]
+            env_name = meta["env_var"]
+            if not meta["requires_key"]:
+                key_note = "로컬/커스텀 서버는 API 키 없이도 동작합니다."
+            else:
+                key_note = f"키를 비워 두면 환경변수 {env_name}를 자동으로 사용합니다."
+            var_hint.set(
+                f"※ 설정은 ~/.config/otui/settings.json (권한 600)에 로컬 저장됩니다.\n"
+                f"   {key_note}\n"
+                f"   기본 엔드포인트: {meta['default_base_url']}"
+            )
+
         def on_prov_change(_e: Any = None) -> None:
-            prov = var_provider.get()
-            var_model.set(DEFAULT_MODELS.get(prov, ""))
-            if prov == "openai_compat" and not var_base.get().strip():
-                var_base.set("http://localhost:11434/v1")
+            prov_key = label_to_key[var_prov_label.get()]
+            meta = PROVIDER_CATALOG[prov_key]
+            cb_model.configure(values=meta["models"])
+            var_model.set(meta["models"][0])
+            var_base.set(meta["default_base_url"])
+            refresh_hint(prov_key)
 
         cb_prov.bind("<<ComboboxSelected>>", on_prov_change)
-
-        ttk.Label(frm, text="모델:").grid(row=1, column=0, sticky=tk.W, pady=5, padx=(0, 8))
-        ttk.Entry(frm, textvariable=var_model).grid(row=1, column=1, sticky=tk.EW, pady=5)
-
-        ttk.Label(frm, text="API Key:").grid(row=2, column=0, sticky=tk.W, pady=5, padx=(0, 8))
-        ttk.Entry(frm, textvariable=var_key, show="*").grid(row=2, column=1, sticky=tk.EW, pady=5)
-
-        ttk.Label(frm, text="Base URL (선택):").grid(row=3, column=0, sticky=tk.W, pady=5, padx=(0, 8))
-        ttk.Entry(frm, textvariable=var_base).grid(row=3, column=1, sticky=tk.EW, pady=5)
+        refresh_hint(cur_prov)
 
         ttk.Label(
             frm,
-            text="※ 키는 ~/.config/otui/settings.json (권한 600)에 로컬 저장됩니다.\n   비워두면 환경변수(GEMINI_API_KEY / OPENAI_API_KEY 등)를 사용합니다.",
+            textvariable=var_hint,
             foreground="#666666",
             font=("SF Pro Text", 10),
         ).grid(row=4, column=0, columnspan=2, sticky=tk.W, pady=(8, 12))
@@ -1000,21 +1050,31 @@ class OrganizeGUI(tk.Tk):
         btns = ttk.Frame(frm)
         btns.grid(row=5, column=0, columnspan=2, sticky=tk.E)
 
+        def on_reset_url() -> None:
+            prov_key = label_to_key[var_prov_label.get()]
+            var_base.set(PROVIDER_CATALOG[prov_key]["default_base_url"])
+
         def on_save() -> None:
+            prov_key = label_to_key[var_prov_label.get()]
+            default_url = PROVIDER_CATALOG[prov_key]["default_base_url"].rstrip("/")
+            entered_url = var_base.get().strip().rstrip("/")
             self.llm_settings = LLMSettings(
-                provider=var_provider.get(),
+                provider=prov_key,
                 api_key=var_key.get().strip(),
-                model=var_model.get().strip() or DEFAULT_MODELS.get(var_provider.get(), ""),
-                base_url=var_base.get().strip(),
+                model=var_model.get().strip() or DEFAULT_MODELS.get(prov_key, ""),
+                base_url="" if entered_url == default_url else entered_url,
             )
             save_llm_settings(self.llm_settings)
+            self._update_llm_button_label()
             self.var_nl_mode.set("LLM 생성 (하네스)")
             self._write_console(
-                f"LLM 설정 저장됨: {self.llm_settings.provider} / {self.llm_settings.model}",
+                f"LLM 설정 저장됨: {self.llm_settings.provider} / {self.llm_settings.resolved_model()}\n"
+                f"엔드포인트: {self.llm_settings.resolved_base_url()}",
                 title="LLM 설정 완료",
             )
             dlg.destroy()
 
+        ttk.Button(btns, text="기본 URL 복원", command=on_reset_url).pack(side=tk.LEFT, padx=(0, 6))
         ttk.Button(btns, text="취소", command=dlg.destroy).pack(side=tk.LEFT, padx=(0, 6))
         ttk.Button(btns, text="저장", command=on_save).pack(side=tk.LEFT)
 

@@ -21,6 +21,17 @@
   2. `python3 scripts/build_app.py` (`otui.app` 번들 최신화 — `otui.app/Contents/Resources/app/otui`에 소스 코드가 복사되므로 코드 수정 후 반드시 재빌드 필요)
   3. `plutil -lint otui.app/Contents/Info.plist`
 
+## [0.4.2] - 2026-12-07
+
+### Added
+- **`otui/nl_parser.py` / `otui/gui.py`**: 멀티 프로바이더 LLM 설정 강화
+  - 6개 제공자 카탈로그(`gemini`, `openai`, `anthropic`, `openrouter`, `ollama`, `openai_compat`) 및 제공자별 추천 모델 드롭다운(자유 입력 겸용) 지원
+  - 모든 제공자에서 커스텀 Base URL(프록시·게이트웨이·로컬 서버) 오버라이드 지원 및 API 키 표시/숨김 토글, 현재 선택된 프로바이더/모델 표시 버튼 추가
+- **`tests/test_nl_harness.py`**: `PDF/DOCX`, `2026/12/07` 오탐 방지 및 절대경로 목적지, 멀티 프로바이더 엔드포인트 해석 단위 테스트 추가
+
+### Fixed
+- **`otui/nl_parser.py`**: `abs_path_pattern` 끝 수량자를 `*`에서 `+`로 수정해 1세그먼트(`/DOCX`) 오탐을 차단하고, 모든 세그먼트가 숫자인 경로(`/12/07`)를 제외하는 `_is_valid_abs_path()` 필터를 추가
+
 ## [0.4.1] - 2026-12-07
 
 ### Fixed
