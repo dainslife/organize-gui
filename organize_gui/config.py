@@ -72,9 +72,16 @@ def migrated_config_path(
     new_path = new_dir / filename
     legacy_path = legacy / filename
     if not new_path.exists() and legacy_path.is_file():
-        new_dir.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(legacy_path, new_path)
-        new_path.chmod(0o600)
+        # Migration is best-effort, like the launchd legacy cleanup: a failed
+        # copy loses nothing (files are untouched), but an exception here would
+        # propagate through module-level SETTINGS_PATH/UI_SETTINGS_PATH and
+        # crash app startup. Swallow it and return the path as-is.
+        try:
+            new_dir.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(legacy_path, new_path)
+            new_path.chmod(0o600)
+        except Exception:  # noqa: BLE001 — never block startup on migration
+            pass
     return new_path
 
 

@@ -68,6 +68,25 @@ class MigratedConfigPathTest(unittest.TestCase):
         self.assertEqual(p, self.new_home / "ui.json")
         self.assertFalse(self.new_home.exists())  # no dirs created when not copying
 
+    def test_migration_failure_never_raises(self) -> None:
+        """A pathological environment must not crash app startup at import time.
+
+        config_home existing as a regular file makes mkdir(parents=True,
+        exist_ok=True) raise FileExistsError; migration is best-effort, so it
+        must be swallowed and the path returned regardless.
+        """
+        from organize_gui.config import migrated_config_path
+
+        self.legacy_home.mkdir(parents=True)
+        (self.legacy_home / "settings.json").write_text("LEGACY", encoding="utf-8")
+        file_as_home = self.base / "new_home_is_a_file"
+        file_as_home.write_text("not a directory", encoding="utf-8")
+
+        p = migrated_config_path(
+            "settings.json", config_home=file_as_home, legacy_dir=self.legacy_home
+        )
+        self.assertEqual(p, file_as_home / "settings.json")
+
 
 class TestConfig(unittest.TestCase):
     def test_load_missing_returns_default_and_save_creates_backup(self) -> None:
@@ -123,7 +142,7 @@ class TestConfig(unittest.TestCase):
             "PATH": "/usr/bin:/bin",
             "HOME": "/Users/example",
             "PYTHONHOME": "/Library/Frameworks/Python.framework/Versions/3.14",
-            "PYTHONPATH": "/Applications/otui.app/Contents/Resources/app",
+            "PYTHONPATH": "/Applications/Organize GUI.app/Contents/Resources/app",
             "PYTHONSTARTUP": "whatever.py",
         }
         clean = subprocess_env(base)
