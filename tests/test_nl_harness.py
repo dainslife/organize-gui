@@ -174,5 +174,16 @@ class TestLLMProviderCatalog(unittest.TestCase):
         self.assertTrue(str(headers["x-opencode-session"]).startswith("otui-"))
 
 
+    def test_list_shaped_targets_and_filter_mode_reported_not_crash(self) -> None:
+        """LLM may wrap scalars in lists (targets: [files]). The harness must
+        report a validation error instead of crashing on set membership
+        (TypeError: cannot use 'list' as a set element on CPython 3.13+).
+        """
+        for field, value in (("targets", ["files"]), ("filter_mode", ["all"])):
+            rule = {"name": "x", "locations": ["~/Downloads"], field: value, "actions": ["trash"]}
+            _rule, _warnings, errors = sanitize_and_validate_rule(rule)
+            self.assertTrue(any(field in e for e in errors), f"no error for {field}: {errors}")
+
+
 if __name__ == "__main__":
     unittest.main()

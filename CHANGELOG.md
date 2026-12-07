@@ -34,6 +34,7 @@
 - **`SECURITY.md`**: 리포지토리 공개 전환에 맞춘 보안 정책 갱신 (시크릿 스캐닝 활성화 반영)
 
 ### Fixed
+- **`otui/harness.py`**: LLM이 `targets: [files]`처럼 스칼라를 리스트로 감싸 출력하면 검증기 자체가 TypeError로 크래시하던 버그 수정 (CPython 3.13+의 `cannot use 'list' as a set element`). 이상 입력이 이제 정식 검증 오류로 보고되어 1회 자동 복구 재시도가 정상 동작
 - **`otui/config.py`**: `.app` 런처가 설정하는 `PYTHONHOME`/`PYTHONPATH`가 서브프로세스에 상속되어, uv로 설치된 `organize`(자체 Python)가 인터프리터 초기화 단계에서 즉사하던 버그 수정 (`ModuleNotFoundError: No module named 'encodings'`). `organize` 서브프로세스에는 `PYTHON*` 변수를 제거한 환경을 전달하도록 변경 (`subprocess_env()` 추가, 회귀 테스트 포함)
 
 ### Security

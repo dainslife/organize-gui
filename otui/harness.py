@@ -167,10 +167,14 @@ def sanitize_and_validate_rule(raw_yaml_or_dict: str | dict[str, Any]) -> tuple[
     elif not isinstance(locs, list):
         errors.append("'locations'는 폴더 경로 리스트여야 합니다.")
 
-    if "targets" in rule and rule["targets"] not in {"files", "dirs"}:
-        errors.append(f"'targets'는 'files' 또는 'dirs'여야 합니다: {rule['targets']}")
-    if "filter_mode" in rule and rule["filter_mode"] not in {"all", "any", "none"}:
-        errors.append(f"'filter_mode'는 'all', 'any', 'none' 중 하나여야 합니다: {rule['filter_mode']}")
+    if "targets" in rule:
+        targets = rule["targets"]
+        if not isinstance(targets, str) or targets not in {"files", "dirs"}:
+            errors.append(f"'targets'는 'files' 또는 'dirs'여야 합니다: {targets!r}")
+    if "filter_mode" in rule:
+        mode = rule["filter_mode"]
+        if not isinstance(mode, str) or mode not in {"all", "any", "none"}:
+            errors.append(f"'filter_mode'는 'all', 'any', 'none' 중 하나여야 합니다: {mode!r}")
 
     # Validate & sanitize filters
     raw_filters = rule.get("filters", [])
