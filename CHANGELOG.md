@@ -21,6 +21,11 @@
   2. `python3 scripts/build_app.py` (`Organize GUI.app` 번들 최신화 — `Organize GUI.app/Contents/Resources/app/organize_gui`에 소스 코드가 복사되므로 코드 수정 후 반드시 재빌드 필요)
   3. `plutil -lint "Organize GUI.app/Contents/Info.plist"`
 
+## [0.8.1] - 2026-12-08
+
+### Added
+- **후원(Donate) 기능**: `.github/FUNDING.yml` 추가(GitHub 레포 우상단 "Sponsor this project" 버튼), README(한/영/일)에 후원 섹션 추가, 앱 **설정 / 정보** 창에 저자 후원 행 추가. 후원 대상은 organize-gui 저자(개인)이며 upstream tfeldmann/organize와는 무관함을 문구에 명시. 후원 링크는 GitHub Sponsors 심사 승인 후 활성화됨.
+
 ## [0.8.0] - 2026-12-07
 
 ### Changed
