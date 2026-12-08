@@ -20,6 +20,11 @@
   2. `python3 scripts/build_app.py` (`Organize GUI.app` 번들 최신화 — `Organize GUI.app/Contents/Resources/app/organize_gui`에 소스 코드가 복사되므로 코드 수정 후 반드시 재빌드 필요)
   3. `plutil -lint "Organize GUI.app/Contents/Info.plist"`
 
+## [0.8.6] - 2026-12-08
+
+### Fixed
+- **`organize-gui.command`**: 더블클릭 시 빌드된 `Organize GUI.app` 번들을 우선 실행 — 맨 `python3` 실행 때문에 Dock에 **Python** 이름·로켓 아이콘으로 뜨던 문제를 번들 실행으로 해소. 번들이 없으면 기존대로 `python3 -m organize_gui`로 폴백
+
 ## [0.8.5] - 2026-12-08
 
 ### Changed
