@@ -236,7 +236,7 @@ class OrganizeGUI(tk.Tk):
 
         # Vertical paned window: main editor (top) + console output (bottom)
         v_pane = ttk.PanedWindow(self, orient=tk.VERTICAL)
-        v_pane.pack(fill=tk.BOTH, expand=True, padx=10, pady=8)
+        v_pane.pack(fill=tk.BOTH, expand=True, padx=12, pady=8)
 
         # Horizontal paned window: rule list (left) + editor tabs (right)
         h_pane = ttk.PanedWindow(v_pane, orient=tk.HORIZONTAL)
@@ -325,6 +325,13 @@ class OrganizeGUI(tk.Tk):
             font=("Menlo", 11),
             wrap=tk.WORD,
             state=tk.DISABLED,
+            bg="#1e1e1e",
+            fg="#e8e8e8",
+            insertbackground="#e8e8e8",
+            selectbackground="#39517a",
+            relief=tk.FLAT,
+            borderwidth=0,
+            highlightthickness=0,
         )
         self.console_text.pack(fill=tk.BOTH, expand=True)
         self._write_console(tr(self.lang, "console_ready"))
@@ -503,6 +510,10 @@ class OrganizeGUI(tk.Tk):
             if not enabled:
                 self.rule_listbox.itemconfig(idx, foreground="#888888")
 
+        if not self.rules:
+            self.rule_listbox.insert(tk.END, tr(self.lang, "list_empty_hint"))
+            self.rule_listbox.itemconfig(0, foreground="#999999")
+
         self.rule_count_var.set(tr(self.lang, "rules_count", n=len(self.rules)))
         if self.selected_index is not None and 0 <= self.selected_index < len(self.rules):
             self.rule_listbox.selection_clear(0, tk.END)
@@ -598,7 +609,7 @@ class OrganizeGUI(tk.Tk):
 
     def _on_rule_select(self, _event: Any = None) -> None:
         sel = self.rule_listbox.curselection()
-        if not sel:
+        if not sel or not self.rules:
             return
         next_idx = int(sel[0])
         if next_idx == self.selected_index:
@@ -1094,7 +1105,7 @@ class OrganizeGUI(tk.Tk):
         self.notebook.tab(1, text=tr(self.lang, "tab_raw"))
         self.notebook.tab(2, text=tr(self.lang, "tab_manual"))
         self.lbl_recipes.configure(text=tr(self.lang, "lbl_recipes"))
-        self.rule_count_var.set(tr(self.lang, "rules_count", n=len(self.rules)))
+        self._refresh_rule_list()
 
         self.manual_box.configure(state=tk.NORMAL)
         self.manual_box.delete("1.0", tk.END)
@@ -1267,6 +1278,10 @@ class OrganizeGUI(tk.Tk):
             self._write_console(read_schedule_logs(), title=tr(self.lang, "sched_view_logs"))
 
         def on_disable() -> None:
+            if not messagebox.askyesno(
+                tr(self.lang, "sched_disable"), tr(self.lang, "confirm_sched_off_body")
+            ):
+                return
             res = uninstall_launchd_schedule()
             self._refresh_schedule_button()
             self._write_console(res.message, title=tr(self.lang, "sched_disable"))

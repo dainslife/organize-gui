@@ -20,6 +20,20 @@
   2. `python3 scripts/build_app.py` (`Organize GUI.app` 번들 최신화 — `Organize GUI.app/Contents/Resources/app/organize_gui`에 소스 코드가 복사되므로 코드 수정 후 반드시 재빌드 필요)
   3. `plutil -lint "Organize GUI.app/Contents/Info.plist"`
 
+## [0.8.4] - 2026-12-08
+
+### Removed
+- **터미널 TUI 제거**: `organize_gui/tui.py`(curses 기반, 465줄)와 `organize-gui --tui` 플래그 삭제 — 리네임 이후 GUI 전용 프로젝트에 맞춰 프론트엔드 단일화. README(한/영/일)·CHANGELOG 유지보수 노트 동기화
+
+### Changed
+- **GUI 폴리싱** (Vercel Web Interface Guidelines 감사 기반):
+  - 실행 출력 콘솔을 터미널 스타일로(다크 배경 `#1e1e1e` + Menlo + 플랫 보더)
+  - 좌우 패딩 10→12px 통일, 생략 표기 `...` → `…` (Apple 한국어 UI 관례 일치)
+  - 규칙 0개일 때 규칙 목록에 빈 상태 힌트 행 표시
+
+### Fixed
+- **자동 실행 끄기(스케줄 해제)에 확인 모달 추가** — 확인 없이 즉시 `launchctl bootout`하던 파괴적 동작 수정 (Web Interface Guidelines: 파괴적 동작은 확인 필요)
+
 ## [0.8.3] - 2026-12-08
 
 ### Removed
