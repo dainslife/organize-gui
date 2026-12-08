@@ -19,6 +19,13 @@
 - **출력**: 한국어 요약 + 출처 링크, 이 대화 세션으로 보고.
 - 중단 원할 때: "브리핑 꺼줘"라고 말하면 됨.
 
+## 2026-12-08 업데이트 2 (사용자 결정)
+
+- 뉴스를 **독립 리포 `dainslife/ai-news`**로 2차 분리, 로컬 디렉터리 `/Users/dainsleif/dev/ai-news`에서 운영.
+- URL: `https://dainslife.github.io/ai-news/` (허브의 `/news/`는 이전 안내 페이지로 대체).
+- 일일 자동화 포스팅 대상도 ai-news 리포로 교체. 작업 ID `aut_254ebfcd2001iWeEQv01OxirvS`.
+- 운영 교훈: Jekyll 포스트 파일명은 반드시 `YYYY-MM-DD-slug.md`, `post.url`에는 `site.baseurl`이 포함되지 않으므로 `relative_url` 필터 사용.
+
 ## 2026-12-08 업데이트 (사용자 결정)
 
 - 사이트를 제품 레포의 gh-pages 브랜치에서 **별도 사용자 사이트 레포 `dainslife.github.io`**로 이전. `/organize-gui/` URL은 그대로 유지(README 백링크·Search Console 속성 무변경).
