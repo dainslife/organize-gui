@@ -276,12 +276,10 @@ class OrganizeGUI(tk.Tk):
         list_btns.pack(fill=tk.X)
         self.btn_on_off = ttk.Button(list_btns, text=tr(self.lang, "btn_on_off"), command=self._toggle_enabled)
         self.btn_on_off.pack(side=tk.LEFT, padx=(0, 2))
-        ttk.Button(list_btns, text="▲", width=2, command=lambda: self._move_rule(-1)).pack(
-            side=tk.LEFT, padx=2
-        )
-        ttk.Button(list_btns, text="▼", width=2, command=lambda: self._move_rule(1)).pack(
-            side=tk.LEFT, padx=2
-        )
+        self.btn_up = ttk.Button(list_btns, text="▲", width=2, command=lambda: self._move_rule(-1))
+        self.btn_up.pack(side=tk.LEFT, padx=2)
+        self.btn_down = ttk.Button(list_btns, text="▼", width=2, command=lambda: self._move_rule(1))
+        self.btn_down.pack(side=tk.LEFT, padx=2)
         self.btn_duplicate = ttk.Button(list_btns, text=tr(self.lang, "btn_duplicate"), command=self._duplicate_rule)
         self.btn_duplicate.pack(side=tk.LEFT, padx=2)
         self.btn_delete = ttk.Button(list_btns, text=tr(self.lang, "btn_delete"), command=self._delete_rule)
@@ -519,6 +517,11 @@ class OrganizeGUI(tk.Tk):
             self.rule_listbox.selection_clear(0, tk.END)
             self.rule_listbox.selection_set(self.selected_index)
             self.rule_listbox.see(self.selected_index)
+
+        # No rules → list mutations are no-ops; show that instead of silent clicks.
+        state = tk.NORMAL if self.rules else tk.DISABLED
+        for btn in (self.btn_on_off, self.btn_up, self.btn_down, self.btn_duplicate, self.btn_delete):
+            btn.configure(state=state)
 
     def _load_selected_rule_to_form(self) -> None:
         self._loading_form = True
@@ -1319,9 +1322,9 @@ class OrganizeGUI(tk.Tk):
                 messagebox.showerror(tr(self.lang, "err_generic_title"), res.message)
 
         ttk.Button(btns, text=tr(self.lang, "sched_view_logs"), command=on_logs).pack(side=tk.LEFT)
+        ttk.Button(btns, text=tr(self.lang, "sched_disable"), command=on_disable).pack(side=tk.LEFT, padx=(6, 0))
         ttk.Button(btns, text=tr(self.lang, "btn_close"), command=dlg.destroy).pack(side=tk.RIGHT, padx=(6, 0))
-        ttk.Button(btns, text=tr(self.lang, "sched_enable"), command=on_apply).pack(side=tk.RIGHT, padx=(6, 0))
-        ttk.Button(btns, text=tr(self.lang, "sched_disable"), command=on_disable).pack(side=tk.RIGHT)
+        ttk.Button(btns, text=tr(self.lang, "sched_enable"), command=on_apply).pack(side=tk.RIGHT)
 
     def _on_close(self) -> None:
         if self.dirty:

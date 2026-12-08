@@ -20,6 +20,12 @@
   2. `python3 scripts/build_app.py` (`Organize GUI.app` 번들 최신화 — `Organize GUI.app/Contents/Resources/app/organize_gui`에 소스 코드가 복사되므로 코드 수정 후 반드시 재빌드 필요)
   3. `plutil -lint "Organize GUI.app/Contents/Info.plist"`
 
+## [0.8.5] - 2026-12-08
+
+### Changed
+- **버튼 배치 인체공학 정리**: 스케줄 창에서 파괴적 **자동 실행 끄기**를 주 동작 **적용 (켜기)** 바로 옆에서 로그 보기 옆 좌측 클러스터로 분리 — 반대 동작 인접 배치로 인한 손미끄러짐 위험 해소
+- 규칙이 0개일 때 목록 하단 버튼(ON/OFF·순서 이동·복제·삭제)을 비활성화 표시 — 가드는 있었지만 눈에 보이지 않아 무반응 클릭처럼 느껴지던 문제
+
 ## [0.8.4] - 2026-12-08
 
 ### Removed
