@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -43,6 +44,21 @@ class TestI18n(unittest.TestCase):
         self.assertEqual(DONATE_URL, "https://github.com/sponsors/dainslife")
         for lang in ("ko", "en", "ja"):
             self.assertIn("btn_open_donate", TRANSLATIONS[lang])
+
+    def test_every_tr_key_used_in_gui_exists(self) -> None:
+        """A typo'd tr() key silently renders the raw key string in the UI."""
+        source = Path(__file__).resolve().parent.parent / "organize_gui" / "gui.py"
+        used = set(re.findall(r'tr\(\s*self\.lang,\s*"([a-z0-9_]+)"', source.read_text(encoding="utf-8")))
+        self.assertTrue(used, "no tr() calls found in gui.py")
+        self.assertEqual(used - set(TRANSLATIONS["ko"]), set())
+
+    def test_translations_format_placeholders_render(self) -> None:
+        """tr() uses str.format — a broken {token} crashes the UI at click time."""
+        for lang, table in TRANSLATIONS.items():
+            for key, text in table.items():
+                tokens = set(re.findall(r"\{([a-z0-9_]+)\}", text))
+                with self.subTest(lang=lang, key=key):
+                    text.format(**{t: "x" for t in tokens})
 
 
 if __name__ == "__main__":

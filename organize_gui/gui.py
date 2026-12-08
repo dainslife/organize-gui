@@ -107,70 +107,6 @@ RECIPE_TEMPLATES: list[tuple[str, dict[str, Any]]] = [
     ),
 ]
 
-KOREAN_MANUAL = """[Organize GUI 한글 사용 매뉴얼 — organize v3 기준]
-
-1. 기본 사용 순서
-  ① 왼쪽 상단 [+ 새 규칙] 버튼으로 규칙을 추가하거나, 상단의 [예제 규칙 바로 추가] 버튼을 누릅니다.
-  ② [규칙 편집기] 탭에서 감시 폴더(locations), 필터(filters), 액션(actions)을 설정합니다.
-  ③ 상단 [시뮬레이션] 버튼을 눌러 실제 파일이 어떻게 처리될지 안전하게 먼저 확인합니다.
-     (시뮬레이션은 파일을 실제로 옮기거나 지우지 않습니다.)
-  ④ 결과가 의도한 대로 맞으면 [실제 실행] 버튼을 눌러 적용합니다.
-  ⑤ 저장(⌘S) 시 기존 config.yaml은 같은 폴더에 config.yaml.bak으로 자동 백업됩니다.
-
-2. 대표 예제: 다운받은 지 7일 지난 .dmg 파일 제거
-  - 감시 폴더(locations): ~/Downloads
-  - 필터 모드(filter_mode): all (아래 두 조건을 모두 만족할 때만 실행)
-  - 필터(filters):
-      - extension: dmg
-      - lastmodified:
-          days: 7
-          mode: older
-  - 액션(actions):
-      - trash          # 휴지통으로 이동 (안전, 추천)
-      # - delete       # 휴지통을 거치지 않고 영구 삭제 (복구 불가, 주의)
-
-  ※ 참고: 파일이 생성(다운로드)된 시점 기준으로 자르고 싶다면 lastmodified 대신 created를 써도 됩니다.
-
-3. 자주 쓰는 필터 (filters)
-  - extension: pdf              # 단일 확장자 또는 [pdf, dmg, zip] 리스트
-  - name:
-      startswith: Screenshot    # 파일명 시작/포함(contains)/끝(endswith)
-  - lastmodified:
-      days: 7                   # 7일 이상(older) / 이내(newer) 수정된 파일
-      mode: older
-  - created:
-      days: 7                   # 생성일 기준 7일 이상 경과
-      mode: older
-  - size: "> 100MB"             # 파일 크기 조건 (>, <, >=, <= 지원)
-  - duplicate                   # 내용이 동일한 중복 파일 감지
-  - empty                       # 크기가 0인 빈 파일/폴더
-
-4. 자주 쓰는 액션 (actions)
-  - move:
-      dest: ~/Downloads/Sorted/ # 대상 폴더로 이동
-      on_conflict: rename_new   # 이름 충돌 시 처리 (skip | overwrite | trash | rename_new)
-  - copy:
-      dest: ~/Downloads/Backup/
-      on_conflict: skip
-  - rename: "{path.stem}_backup{path.suffix}"
-  - trash                       # macOS 휴지통으로 이동 (안전)
-  - delete                      # 영구 삭제 (복구 불가)
-  - macos_tags: ["정리됨"]      # Finder 태그 추가
-  - echo: "대상 발견: {path}"   # 실제 작업 없이 로그만 출력 (테스트용)
-
-5. 자주 쓰는 플레이스홀더 (rename / move / echo 등에서 사용)
-  - {path}                      # 전체 파일 경로
-  - {path.stem}                 # 확장자를 제외한 파일명
-  - {path.suffix}               # 점(.) 포함 확장자 (예: .dmg)
-  - {created.strftime('%Y-%m-%d')}  # 생성 날짜 (예: 2026-12-07)
-  - {now().strftime('%Y-%m-%d')}    # 현재 날짜
-
-6. 안전 수칙
-  - 새 규칙을 만든 뒤에는 반드시 [문법 검사] → [시뮬레이션] 순서로 먼저 확인하세요.
-  - 삭제 작업은 가급적 delete 대신 trash(휴지통 이동)를 사용하세요.
-  - 필터 모드(filter_mode)가 all이면 모든 필터를 만족해야 실행되고, any이면 하나만 만족해도 실행됩니다.
-"""
-
 
 class OrganizeGUI(tk.Tk):
     def __init__(self, config_path: Path) -> None:
@@ -198,10 +134,8 @@ class OrganizeGUI(tk.Tk):
         self.protocol("WM_DELETE_WINDOW", self._on_close)
         if self.load_error:
             messagebox.showerror(
-                "설정 파일 오류",
-                "설정 파일을 불러오는 데 실패해 새 시작 설정으로 진행합니다.\n"
-                f"파일: {self.config_path}\n오류: {self.load_error}\n\n"
-                "저장하면 기존 파일이 config.yaml.bak으로 백업된 뒤 새로 기록됩니다.",
+                tr(self.lang, "err_config_title"),
+                tr(self.lang, "err_config_body", path=self.config_path, err=self.load_error),
             )
 
     @property
@@ -393,10 +327,7 @@ class OrganizeGUI(tk.Tk):
             state=tk.DISABLED,
         )
         self.console_text.pack(fill=tk.BOTH, expand=True)
-        self._write_console(
-            "준비됨. 왼쪽에서 규칙을 선택해 편집하고, 상단의 '시뮬레이션' 버튼으로 안전하게 테스트해 보세요.\n"
-            "처음이시라면 오른쪽 '사용 매뉴얼' 탭에서 한글 가이드와 원클릭 예제 규칙을 확인할 수 있습니다."
-        )
+        self._write_console(tr(self.lang, "console_ready"))
 
     def _build_form_tab(self) -> None:
         # Row 1: toggles
@@ -647,16 +578,16 @@ class OrganizeGUI(tk.Tk):
             if filters_val is None:
                 filters_val = []
             if not isinstance(filters_val, list):
-                raise ValueError("filters는 YAML 리스트(- ...) 형식이어야 합니다.")
+                raise ValueError(tr(self.lang, "err_filters_list"))
 
             actions_raw = self.txt_actions.get("1.0", tk.END).strip()
             actions_val = yaml.safe_load(actions_raw) if actions_raw else []
             if actions_val is None:
                 actions_val = []
             if not isinstance(actions_val, list):
-                raise ValueError("actions는 YAML 리스트(- ...) 형식이어야 합니다.")
+                raise ValueError(tr(self.lang, "err_actions_list"))
         except Exception as exc:
-            self._write_console(f"YAML 형식 오류: {exc}", title="입력 오류")
+            self._write_console(tr(self.lang, "err_yaml_form", err=exc), title=tr(self.lang, "err_yaml_title"))
             return False
 
         rule["filters"] = filters_val
@@ -693,7 +624,7 @@ class OrganizeGUI(tk.Tk):
         try:
             parsed = yaml.safe_load(self.txt_raw.get("1.0", tk.END))
             if not isinstance(parsed, dict) or not isinstance(parsed.get("rules"), list):
-                raise ValueError("최상위에 'rules' 리스트가 있어야 합니다.")
+                raise ValueError(tr(self.lang, "err_rules_list"))
             parsed["rules"] = [normalize_rule(r) for r in parsed["rules"]]
             self.data = parsed
             if self.rules:
@@ -703,14 +634,14 @@ class OrganizeGUI(tk.Tk):
             self._set_dirty(True)
             self._refresh_rule_list()
             self._load_selected_rule_to_form()
-            self._write_console("전체 YAML을 규칙 목록에 반영했습니다.", title="YAML 반영 완료")
+            self._write_console(tr(self.lang, "raw_applied"), title=tr(self.lang, "raw_applied_title"))
             return True
         except Exception as exc:
-            messagebox.showerror("YAML 오류", str(exc))
+            messagebox.showerror(tr(self.lang, "err_raw_title"), str(exc))
             return False
 
     def _browse_add_folder(self) -> None:
-        folder = filedialog.askdirectory(title="감시할 폴더 선택")
+        folder = filedialog.askdirectory(title=tr(self.lang, "dlg_pick_folder"))
         if not folder:
             return
         home = str(Path.home())
@@ -741,8 +672,8 @@ class OrganizeGUI(tk.Tk):
         self._load_selected_rule_to_form()
         self.notebook.select(0)
         self._write_console(
-            f"예제 규칙이 추가되었습니다: {template['name']}\n먼저 '시뮬레이션' 버튼으로 결과를 확인해 보세요.",
-            title="예제 규칙 추가됨",
+            tr(self.lang, "recipe_added", name=template["name"]),
+            title=tr(self.lang, "recipe_added_title"),
         )
 
     def _add_rule(self) -> None:
@@ -791,7 +722,7 @@ class OrganizeGUI(tk.Tk):
         if self.selected_index is None or not self.rules:
             return
         name = self.rules[self.selected_index].get("name", f"Rule #{self.selected_index + 1}")
-        if not messagebox.askyesno("규칙 삭제", f"'{name}' 규칙을 삭제할까요?"):
+        if not messagebox.askyesno(tr(self.lang, "confirm_del_title"), tr(self.lang, "confirm_del_body", name=name)):
             return
         self.rules.pop(self.selected_index)
         self.selected_index = min(self.selected_index, len(self.rules) - 1) if self.rules else None
@@ -816,11 +747,11 @@ class OrganizeGUI(tk.Tk):
 
     def _open_config_dialog(self) -> None:
         if self.dirty and not messagebox.askyesno(
-            "저장되지 않은 변경사항", "저장하지 않은 변경사항을 버리고 다른 파일을 열까요?"
+            tr(self.lang, "confirm_discard_title"), tr(self.lang, "confirm_discard_body")
         ):
             return
         chosen = filedialog.askopenfilename(
-            title="organize config.yaml 열기",
+            title=tr(self.lang, "dlg_open_config"),
             initialdir=str(self.config_path.parent) if self.config_path.parent.exists() else str(Path.home()),
             filetypes=[("YAML files", "*.yaml *.yml"), ("All files", "*.*")],
         )
@@ -837,13 +768,13 @@ class OrganizeGUI(tk.Tk):
             self._set_dirty(False)
             self._refresh_rule_list()
             self._load_selected_rule_to_form()
-            self._write_console(f"불러옴: {new_path}", title="파일 열기 완료")
+            self._write_console(tr(self.lang, "loaded", path=new_path), title=tr(self.lang, "loaded_title"))
         except Exception as exc:
-            messagebox.showerror("파일 열기 오류", str(exc))
+            messagebox.showerror(tr(self.lang, "err_open_title"), str(exc))
 
     def _save_as_dialog(self) -> None:
         chosen = filedialog.asksaveasfilename(
-            title="config.yaml 다른 이름으로 저장",
+            title=tr(self.lang, "dlg_save_as"),
             defaultextension=".yaml",
             initialfile=self.config_path.name,
             filetypes=[("YAML files", "*.yaml *.yml"), ("All files", "*.*")],
@@ -865,13 +796,13 @@ class OrganizeGUI(tk.Tk):
             backup = save_config(self.config_path, self.data, create_backup=True)
             self.file_existed = True
             self._set_dirty(False)
-            msg = f"저장 완료: {self.config_path}"
+            msg = tr(self.lang, "saved", path=self.config_path)
             if backup:
-                msg += f"\n백업 생성됨: {backup}"
-            self._write_console(msg, title="저장 완료")
+                msg += "\n" + tr(self.lang, "saved_backup", path=backup)
+            self._write_console(msg, title=tr(self.lang, "saved_title"))
             return True
         except Exception as exc:
-            messagebox.showerror("저장 실패", str(exc))
+            messagebox.showerror(tr(self.lang, "err_save_title"), str(exc))
             return False
 
     def _run_organize(self, action: str) -> None:
@@ -881,14 +812,13 @@ class OrganizeGUI(tk.Tk):
             if not self._save():
                 return
         if action == "run" and not messagebox.askyesno(
-            "실제 실행 확인",
-            "실제로 `organize run`을 실행할까요?\n규칙에 따라 파일이 이동되거나 휴지통으로 옮겨질 수 있습니다.",
+            tr(self.lang, "confirm_run_title"), tr(self.lang, "confirm_run_body")
         ):
             return
 
         self._running_cmd = True
         self._set_cmd_buttons_state(tk.DISABLED)
-        self._write_console("실행 중...", title=f"organize {action} 실행 중")
+        self._write_console(tr(self.lang, "cmd_running"), title=tr(self.lang, "cmd_running_title", action=action))
 
         def worker() -> None:
             result = run_organize_command(action, self.config_path)
@@ -899,7 +829,7 @@ class OrganizeGUI(tk.Tk):
     def _on_organize_done(self, action: str, result: Any) -> None:
         self._running_cmd = False
         self._set_cmd_buttons_state(tk.NORMAL)
-        status = "성공" if result.ok else f"오류 (code={result.returncode})"
+        status = tr(self.lang, "status_ok") if result.ok else tr(self.lang, "status_err", code=result.returncode)
         self._write_console(result.combined_output, title=f"organize {action} — {status}")
 
     def _set_cmd_buttons_state(self, state: str) -> None:
@@ -915,7 +845,7 @@ class OrganizeGUI(tk.Tk):
         self.console_text.configure(state=tk.DISABLED)
 
     def _clear_console(self) -> None:
-        self._write_console("", title="실행 출력 콘솔")
+        self._write_console("", title=tr(self.lang, "console_title"))
 
     def _on_nl_focus_in(self, _event: Any = None) -> None:
         if self._nl_placeholder_active:
@@ -927,7 +857,7 @@ class OrganizeGUI(tk.Tk):
             return
         prompt = "" if self._nl_placeholder_active else self.var_nl_prompt.get().strip()
         if not prompt:
-            messagebox.showinfo("입력 필요", "자연어로 원하는 규칙을 입력해 주세요.\n예: 다운로드에서 7일 지난 dmg 제거")
+            messagebox.showinfo(tr(self.lang, "nl_need_title"), tr(self.lang, "nl_need_body"))
             return
 
         use_llm = self.var_nl_mode.get().startswith("LLM")
@@ -936,14 +866,14 @@ class OrganizeGUI(tk.Tk):
             # `organize check` subprocess, which must not block the UI thread.
             self._running_cmd = True
             self.btn_nl_go.configure(state=tk.DISABLED)
-            self._write_console("로컬 파서로 규칙 생성 중...", title="자연어 규칙 생성 중")
+            self._write_console(tr(self.lang, "nl_local_running"), title=tr(self.lang, "nl_running_title"))
 
             def worker() -> None:
                 try:
                     res = parse_local_nl(prompt)
                     self.after(0, lambda: self._on_nl_done(res, None))
                 except Exception as exc:
-                    self.after(0, lambda e=exc: self._on_nl_done(None, e, "로컬 파서 오류"))
+                    self.after(0, lambda e=exc: self._on_nl_done(None, e, tr(self.lang, "err_local_title")))
 
             threading.Thread(target=worker, daemon=True).start()
             return
@@ -951,8 +881,8 @@ class OrganizeGUI(tk.Tk):
         self._running_cmd = True
         self.btn_nl_go.configure(state=tk.DISABLED)
         self._write_console(
-            f"LLM({self.llm_settings.provider}/{self.llm_settings.model})으로 규칙 생성 및 organize v3 문법 하네스 검증 중...",
-            title="LLM 규칙 생성 중",
+            tr(self.lang, "nl_llm_running", provider=self.llm_settings.provider, model=self.llm_settings.model),
+            title=tr(self.lang, "nl_running_title"),
         )
 
         def worker() -> None:
@@ -964,10 +894,11 @@ class OrganizeGUI(tk.Tk):
 
         threading.Thread(target=worker, daemon=True).start()
 
-    def _on_nl_done(self, result: Any, error: Exception | None, error_title: str = "LLM 규칙 생성 오류") -> None:
+    def _on_nl_done(self, result: Any, error: Exception | None, error_title: str | None = None) -> None:
         self._running_cmd = False
         self.btn_nl_go.configure(state=tk.NORMAL)
         if error is not None:
+            error_title = error_title or tr(self.lang, "err_llm_title")
             self._write_console(str(error), title=error_title)
             messagebox.showerror(error_title, str(error))
             return
@@ -982,10 +913,10 @@ class OrganizeGUI(tk.Tk):
         self.notebook.select(0)
         lines = [result.notes]
         if result.warnings:
-            lines.append("\n[하네스 자동 보정 / 경고]")
+            lines.append("\n" + tr(self.lang, "nl_harness_warnings"))
             lines.extend(f"- {w}" for w in result.warnings)
-        lines.append("\n상단의 '시뮬레이션' 버튼으로 결과를 먼저 확인해 보세요.")
-        self._write_console("\n".join(lines), title="자연어 규칙 생성 완료")
+        lines.append("\n" + tr(self.lang, "nl_check_first"))
+        self._write_console("\n".join(lines), title=tr(self.lang, "nl_done_title"))
 
     def _update_llm_button_label(self) -> None:
         model = self.llm_settings.resolved_model()
@@ -1055,9 +986,9 @@ class OrganizeGUI(tk.Tk):
             meta = PROVIDER_CATALOG[prov_key]
             env_name = meta["env_var"]
             if not meta["requires_key"]:
-                key_note = "No API key required for local/custom servers." if self.lang == "en" else ("ローカル/カスタムサーバーは API キー不要です。" if self.lang == "ja" else "로컬/커스텀 서버는 API 키 없이도 동작합니다.")
+                key_note = tr(self.lang, "llm_hint_nokey")
             else:
-                key_note = f"Falls back to {env_name}." if self.lang == "en" else (f"空欄時は環境変数 {env_name} を使用します。" if self.lang == "ja" else f"키를 비워 두면 환경변수 {env_name}를 자동으로 사용합니다.")
+                key_note = tr(self.lang, "llm_hint_env", env=env_name)
             var_hint.set(
                 f"~/.config/organize-gui/settings.json (chmod 600)\n"
                 f"{key_note}\n"
@@ -1349,7 +1280,7 @@ class OrganizeGUI(tk.Tk):
                 hour = max(0, min(23, int(var_hour.get().strip())))
                 minute = max(0, min(59, int(var_min.get().strip())))
             except ValueError:
-                messagebox.showerror("Error", "Interval, hour, and minute must be numbers.")
+                messagebox.showerror(tr(self.lang, "err_sched_nums_title"), tr(self.lang, "err_sched_nums"))
                 return
 
             wd_map = {label: num for num, label in WEEKDAY_LABELS}
@@ -1370,7 +1301,7 @@ class OrganizeGUI(tk.Tk):
             if res.ok:
                 dlg.destroy()
             else:
-                messagebox.showerror("Error", res.message)
+                messagebox.showerror(tr(self.lang, "err_generic_title"), res.message)
 
         ttk.Button(btns, text=tr(self.lang, "sched_view_logs"), command=on_logs).pack(side=tk.LEFT)
         ttk.Button(btns, text=tr(self.lang, "btn_close"), command=dlg.destroy).pack(side=tk.RIGHT, padx=(6, 0))
@@ -1380,7 +1311,7 @@ class OrganizeGUI(tk.Tk):
     def _on_close(self) -> None:
         if self.dirty:
             ans = messagebox.askyesnocancel(
-                "저장 확인", "저장하지 않은 변경사항이 있습니다. 저장하고 종료할까요?"
+                tr(self.lang, "confirm_quit_title"), tr(self.lang, "confirm_quit_body")
             )
             if ans is None:
                 return

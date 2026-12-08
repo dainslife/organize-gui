@@ -1,3 +1,3 @@
 """organize-gui - Companion native macOS GUI for tfeldmann/organize."""
 
-__version__ = "0.8.2"
+__version__ = "0.8.3"

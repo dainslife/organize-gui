@@ -21,6 +21,17 @@
   2. `python3 scripts/build_app.py` (`Organize GUI.app` 번들 최신화 — `Organize GUI.app/Contents/Resources/app/organize_gui`에 소스 코드가 복사되므로 코드 수정 후 반드시 재빌드 필요)
   3. `plutil -lint "Organize GUI.app/Contents/Info.plist"`
 
+## [0.8.3] - 2026-12-08
+
+### Removed
+- **`organize_gui/gui.py`**: 미사용 상수 `KOREAN_MANUAL`(63줄) 삭제 — 매뉴얼 탭은 이미 `i18n.py`의 `MANUAL_TEXT`(한/영/일 3개 언어판)을 사용하므로 gui.py 사본은 0.8.0 리네임 때 제목만 갱신되고 남은 죽은 코드였음
+
+### Fixed
+- **`organize_gui/gui.py` / `organize_gui/i18n.py`**: i18n 절반 적용 완료 — 대화상자·콘솔 메시지 50건(시작 안내, 저장/열기/삭제/실제 실행 확인, YAML 오류, 자연어 생성 진행·완료, LLM 설정 힌트, 종료 확인 등)이 하드코딩 한국어였던 것을 `tr()` 키로 전환하고 영어·일본어 번역 추가. 이제 en/ja 사용자도 팝업·콘솔이 모국어로 표시됨
+  - 스케줄 대화상자의 하드코딩 영어 오류("Interval, hour, and minute must be numbers.", 실패 팝업 제목 "Error")도 다국어화 — 한국어 UI에서 영어 팝업이 뜨던 문제 수정
+  - LLM 설정 힌트의 인라인 3항 연산자 3개 국어 분기 제거(`tr()` 키로 통합)
+- **`tests/test_i18n.py`**: `tr()` 호출부 키 오탈자를 잡는 소스 스캔 회귀 테스트 추가
+
 ## [0.8.2] - 2026-12-08
 
 ### Fixed
