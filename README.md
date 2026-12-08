@@ -4,14 +4,14 @@
 
 🌐 공식 사이트: **https://dainslife.github.io/organize-gui/**
 
-macOS의 오픈소스 파일 자동화 CLI 도구인 [**tfeldmann/organize**](https://github.com/tfeldmann/organize) (`organize-tool` v3)에 연동해 사용하는 **경량 네이티브 macOS GUI / ~TUI~ 확장 앱**입니다.
+macOS의 오픈소스 파일 자동화 CLI 도구인 [**tfeldmann/organize**](https://github.com/tfeldmann/organize) (`organize-tool` v3)에 연동해 사용하는 **경량 네이티브 macOS GUI 확장 앱**입니다.
 
 > **AI 제작 고지**: 이 프로젝트의 코드, 문서, 패키징 스크립트, 아이콘 생성기 전체는 **순전히 AI(Gemini 및 OpenCode 에이전트)로 작성**되었습니다.  
 > **다국어 번역 고지**: `README.en.md`, `README.ja.md` 및 앱 내 영어·일본어 인터페이스는 **Gemini Neon**을 통해 작성되었습니다.
 
 ## 원본 프로젝트 연동 안내
 
-`organize-gui`는 독립적인 파일 정리 엔진이 아니라, [**tfeldmann/organize**](https://github.com/tfeldmann/organize) (`organize-tool` v3)의 `config.yaml`을 시각적으로 편집·검증·실행하고 macOS `launchd`에 스케줄을 등록해 주는 **동반(companion) GUI/TUI 도구**입니다.
+`organize-gui`는 독립적인 파일 정리 엔진이 아니라, [**tfeldmann/organize**](https://github.com/tfeldmann/organize) (`organize-tool` v3)의 `config.yaml`을 시각적으로 편집·검증·실행하고 macOS `launchd`에 스케줄을 등록해 주는 **동반(companion) GUI 도구**입니다.
 
 - 본 프로젝트는 `tfeldmann/organize`의 공식 프로젝트가 아니며, 원작자(Thomas Feldmann)와 공식적인 제휴·후원 관계가 없습니다.
 - 실제 파일 이동·이름 변경·삭제·PDF 텍스트 추출 등의 자동화 실행은 로컬에 설치된 `organize` CLI가 수행합니다.
@@ -50,7 +50,7 @@ brew install dainslife/tap/organize-gui
 # 또는 pip / uv
 pip install organize-gui        # 또는: uv tool install organize-gui
 ```
-설치 후 터미널에서 `organize-gui`를 실행하면 GUI가 열립니다. (GUI를 닫고 규칙만 검사·시뮬레이션하려면 `organize-gui --tui`)
+설치 후 터미널에서 `organize-gui`를 실행하면 GUI가 열립니다.
 
 ### 3. 소스에서 실행 또는 `.app` 빌드
 ```bash
@@ -59,8 +59,7 @@ python3 scripts/build_app.py
 open "Organize GUI.app"
 
 # 터미널에서 바로 실행
-python3 -m organize_gui          # GUI 실행 (기본)
-python3 -m organize_gui --tui    # 터미널 TUI 실행 (선택)
+python3 -m organize_gui          # GUI 실행
 ```
 
 > **macOS Gatekeeper 안내**: 다른 맥에서 내려받은 미서명 `Organize GUI.app`을 열 때 *"확인되지 않은 개발자"* 경고가 표시되면 Finder에서 `Organize GUI.app`을 **우클릭 → 열기**하거나 터미널에서 `xattr -cr "Organize GUI.app"`을 실행한 뒤 열어 주세요.

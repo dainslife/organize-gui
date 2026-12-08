@@ -4,14 +4,14 @@
 
 🌐 Official site: **https://dainslife.github.io/organize-gui/**
 
-A lightweight native macOS GUI and optional TUI companion app built to work with [**tfeldmann/organize**](https://github.com/tfeldmann/organize) (`organize-tool` v3), the open-source file management automation CLI.
+A lightweight native macOS GUI companion app built to work with [**tfeldmann/organize**](https://github.com/tfeldmann/organize) (`organize-tool` v3), the open-source file management automation CLI.
 
 > **AI-Authored Disclosure**: All source code, documentation, packaging scripts, and icon generation logic in this project were created **purely by AI (Gemini and OpenCode agents)**.  
 > **Translation Notice**: This English README (`README.en.md`), the Japanese README (`README.ja.md`), and the in-app English/Japanese interfaces were **created with Gemini Neon**.
 
 ## Upstream Project Integration
 
-`organize-gui` is not a standalone file organization engine. It is an independent **companion GUI/TUI frontend** that edits, validates, simulates, runs, and schedules `config.yaml` files for [**tfeldmann/organize**](https://github.com/tfeldmann/organize) (`organize-tool` v3).
+`organize-gui` is not a standalone file organization engine. It is an independent **companion GUI frontend** that edits, validates, simulates, runs, and schedules `config.yaml` files for [**tfeldmann/organize**](https://github.com/tfeldmann/organize) (`organize-tool` v3).
 
 - This project is **not affiliated with, endorsed by, or maintained by** the original author of `tfeldmann/organize` (Thomas Feldmann).
 - All actual file operations (moving, renaming, trashing, deleting, PDF text extraction, etc.) are executed locally by your installed `organize` CLI.
@@ -59,8 +59,7 @@ python3 scripts/build_app.py
 open "Organize GUI.app"
 
 # Or run directly from terminal
-python3 -m organize_gui          # Native GUI (default)
-python3 -m organize_gui --tui    # Optional terminal TUI
+python3 -m organize_gui          # Native GUI
 ```
 
 > **macOS Gatekeeper Note**: If macOS warns about an *"unidentified developer"* when opening an unsigned `Organize GUI.app` downloaded from another machine, **Right-click → Open** in Finder or run `xattr -cr "Organize GUI.app"` once in Terminal.

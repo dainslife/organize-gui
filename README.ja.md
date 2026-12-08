@@ -4,7 +4,7 @@
 
 🌐 公式サイト：**https://dainslife.github.io/organize-gui/**
 
-オープンソースのファイル整理自動化 CLI ツール [**tfeldmann/organize**](https://github.com/tfeldmann/organize)（`organize-tool` v3）と連携して動作する、**軽量な macOS ネイティブ GUI / TUI コンパニオンアプリ**です。
+オープンソースのファイル整理自動化 CLI ツール [**tfeldmann/organize**](https://github.com/tfeldmann/organize)（`organize-tool` v3）と連携して動作する、**軽量な macOS ネイティブ GUI コンパニオンアプリ**です。
 
 > **AI による開発の明記**: 本プロジェクトのソースコード、ドキュメント、パッケージングスクリプト、アイコン生成コードはすべて **純粋に AI（Gemini および OpenCode エージェント）によって作成**されました。  
 > **翻訳に関する明記**: 本日本語 README（`README.ja.md`）、英語 README（`README.en.md`）、およびアプリ内の英語・日本語 UI は **Gemini Neon** を通じて作成されました。
@@ -59,8 +59,7 @@ python3 scripts/build_app.py
 open "Organize GUI.app"
 
 # ターミナルから直接起動
-python3 -m organize_gui          # GUI 起動（デフォルト）
-python3 -m organize_gui --tui    # ターミナル TUI（任意）
+python3 -m organize_gui          # GUI 起動
 ```
 
 > **macOS Gatekeeper について**: 他の Mac からダウンロードした未署名の `Organize GUI.app` を開く際に *「開発元が未確認」* の警告が出た場合は、Finder で `Organize GUI.app` を **右クリック → 開く** か、ターミナルで `xattr -cr "Organize GUI.app"` を実行してから起動してください。
