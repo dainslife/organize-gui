@@ -6,6 +6,10 @@
 
 オープンソースのファイル整理自動化 CLI ツール [**tfeldmann/organize**](https://github.com/tfeldmann/organize)（`organize-tool` v3）と連携して動作する、**軽量な macOS ネイティブ GUI コンパニオンアプリ**です。
 
+> **オープンソース表記（Upstream Attribution）**
+> `organize-gui` は [**tfeldmann/organize**](https://github.com/tfeldmann/organize) の公式プロジェクトではなく、**独立したコンパニオン GUI ラッパー**です。実際のファイル整理エンジンは MIT License で配布される `organize-tool` であり、本アプリはその `config.yaml` を編集・検証・実行・スケジュールするだけです。ライセンス全文と著作権表示は [`THIRD_PARTY_LICENSES`](./THIRD_PARTY_LICENSES) に収録されています。
+> **ワンコマンド・ゼロ設定インストール:** `brew install dainslife/tap/organize-gui` — Homebrew が検証済みの `organize-tool` v3.x（現在 3.4.0 固定）エンジンをアプリ専用 venv に同梱するため、**別途 `pip`/`uv` でのエンジンインストールは不要です**。
+
 > **AI による開発の明記**: 本プロジェクトのソースコード、ドキュメント、パッケージングスクリプト、アイコン生成コードはすべて **純粋に AI（Gemini および OpenCode エージェント）によって作成**されました。  
 > **翻訳に関する明記**: 本日本語 README（`README.ja.md`）、英語 README（`README.en.md`）、およびアプリ内の英語・日本語 UI は **Gemini Neon** を通じて作成されました。
 
@@ -19,6 +23,7 @@
 ## 主な機能
 
 - **軽量な macOS ネイティブ `.app`（`Organize GUI.app`）**: Electron などの重いランタイムを使わず、Python 標準ライブラリ（`tkinter`/`ttk`, `curses`, `plistlib`, `urllib`）と `PyYAML` のみで動作します。`/Applications` や Dock に配置して通常の Mac アプリのように起動でき、ウィンドウタイトルと **設定 / 情報** から現在のバージョンを確認できます。
+- **同梱エンジンの自動解決と検証**: `organize` 実行ファイルを **ユーザー指定パス → Homebrew が `libexec` に同梱した venv → システム PATH** の順で解決します。起動時に `<binary> --version` で実行可否とバージョンを検証し、無効なパスは GUI ダイアログで案内して同梱エンジンへ自動フォールバックします。**設定 / 情報 → エンジン / 実行ファイルのパス** で現在のパス・バージョンを確認し、pipx/uv 管理のエンジンを指定したり、**同梱の既定値に戻す**こともできます。
 - **視覚的ルールエディタ & YAML 全体編集**: ルールの `ON/OFF` 切替、並び替え、複製・削除、macOS フォルダ選択ダイアログ、主要フィルター・アクションのワンクリック挿入、`config.yaml` 原文の直接編集に対応しています。
 - **自然言語によるルール生成（ローカル解析 + LLM 構文ハーネス）**:
   - **ローカル解析（オフライン・無料・即時）**: API キー不要で自然言語から `organize` v3 ルールを即座に生成します。
@@ -31,30 +36,34 @@
 
 - **基本機能は 100% オフライン / 個人情報収集なし**: ルール編集、ローカル自然言語解析、`organize` 実行、`launchd` スケジューリング、多言語 UI、設定保存などの基本機能はすべて**完全にオフラインのローカル環境**で動作します。本アプリにはテレメトリや解析機能、外部送信コードは一切含まれておらず、個人情報やファイル一覧を収集・送信することはありません。
 - **LLM 機能利用時のプライバシーと責任範囲**: 利用者が任意で API キーやエンドポイントを設定して LLM 機能を使用する場合、入力したプロンプトは利用者の端末から利用者が選択した LLM サーバー提供者へ直接送信されます。LLM 利用に伴うプライバシー・データ保管・学習利用・セキュリティ・課金に関する問題は**すべて利用者と選択した LLM 提供者との間の問題**であり、本アプリおよび本リポジトリは一切関与せず責任を負いません。
-- **ローカル設定ファイル**: API キーは `~/.config/organize-gui/settings.json`（パーミッション `0600`）、UI 言語設定は `~/.config/organize-gui/ui.json` にローカル保存されます。
+- **ローカル設定ファイル**: API キーは `~/.config/organize-gui/settings.json`（パーミッション `0600`）、UI 言語設定は `~/.config/organize-gui/ui.json`、カスタムエンジンパスは `~/.config/organize-gui/engine.json` にローカル保存されます。organize の `config.yaml` はエディタで明示的に保存したときのみ変更されます。
 
 ## はじめ方
 
-### 1. 本体の `organize-tool` をインストール
+### 1. Homebrew ワンコマンドインストール（推奨）
 ```bash
-uv tool install organize-tool
-# または
-pip install organize-tool
-```
-
-### 2. `organize-gui` のインストール
-```bash
-# Homebrew（個人タップ）
 brew install dainslife/tap/organize-gui
-
-# または pip / uv
-pip install organize-gui        # または: uv tool install organize-gui
+organize-gui
 ```
-ターミナルで `organize-gui` を実行すると GUI が起動します。
+Homebrew formula が `organize-tool` v3.4.0（固定）と依存パッケージを **アプリ専用 venv**（`$(brew --prefix)/opt/organize-gui/libexec`）にインストールし、`bin/` には `organize-gui` ランチャーだけをリンクします。既存の `/opt/homebrew/bin/organize` CLI は上書きされません。
+
+- 既存の `~/.config/organize/config.yaml`（または `~/Library/Application Support/organize/config.yaml`）は起動時に読み取るだけで、エディタで明示的に保存したときのみ更新されます。
+- pipx/uv/システム Python 管理の `organize` がある場合は **設定 / 情報 → エンジン / 実行ファイルのパス** で指定できます。**同梱の既定値に戻す** でいつでも Homebrew 同梱エンジンに戻せます。
+- `launchd` の自動実行は解決済みエンジンの **絶対パス** を plist に記録するため、アプリ終了後も同じエンジンで実行されます。
+
+### 2. pip / uv でのインストール（エンジンは別選択）
+```bash
+# エンジンも同じ venv にインストール
+pip install "organize-gui[engine]"
+
+# または既存の organize-tool をそのまま利用
+pip install organize-gui
+```
+別途インストールしたエンジンは `sys.prefix/bin/organize`、次にシステム PATH の順で検出されます。
 
 ### 3. ソースからのビルドと起動
 ```bash
-# macOS .app バンドルをビルドして起動
+# macOS .app バンドルをビルドして起動（LICENSE/THIRD_PARTY_LICENSES も同梱）
 python3 scripts/build_app.py
 open "Organize GUI.app"
 
@@ -62,15 +71,23 @@ open "Organize GUI.app"
 python3 -m organize_gui          # GUI 起動
 ```
 
+### 4. Homebrew formula をローカルソースでテスト
+```bash
+# リリースタグではなく現在の作業ツリーでビルド（開発者向け）
+brew install --build-from-source --HEAD dainslife/tap/organize-gui
+brew test dainslife/tap/organize-gui
+```
+
 > **macOS Gatekeeper について**: 他の Mac からダウンロードした未署名の `Organize GUI.app` を開く際に *「開発元が未確認」* の警告が出た場合は、Finder で `Organize GUI.app` を **右クリック → 開く** か、ターミナルで `xattr -cr "Organize GUI.app"` を実行してから起動してください。
 
 ## オープンソースおよびサードパーティ表記
 
 本プロジェクトは以下のオープンソースソフトウェアと連携・依存しています。
-- [**tfeldmann/organize**](https://github.com/tfeldmann/organize)（`organize-tool`）— MIT License
+- [**tfeldmann/organize**](https://github.com/tfeldmann/organize)（`organize-tool`）— MIT License, Copyright (c) Thomas Feldmann
 - [**PyYAML**](https://github.com/yaml/pyyaml) — MIT License
 - **Python Standard Library** — Python Software Foundation License
 
+- **ライセンス全文**: upstream の MIT ライセンス全文と著作権表示は [`THIRD_PARTY_LICENSES`](./THIRD_PARTY_LICENSES) に収録され、`.app` バンドル内の `Contents/Resources/THIRD_PARTY_LICENSES` にも同梱されます。
 - **本プロジェクトのライセンス**: `organize-gui` は [MIT License](./LICENSE) で提供されます。利用・改変・再配布は自由で、全文は [`LICENSE`](./LICENSE) をご覧ください。
 - **コントリビューション**: バグ報告と Pull Request を歓迎します。PR の前に `python3 -m unittest discover -s tests` の通過を確認してください。AI エージェント（Copilot・Claude・Gemini 等）を活用した貢献も歓迎します。レビューは人間が行います。
 - **セキュリティ報告**: 脆弱性は公開イシューではなく、[`SECURITY.md`](./SECURITY.md) の手順に従って非公開で報告してください。

@@ -6,6 +6,10 @@
 
 A lightweight native macOS GUI companion app built to work with [**tfeldmann/organize**](https://github.com/tfeldmann/organize) (`organize-tool` v3), the open-source file management automation CLI.
 
+> **Upstream Attribution**
+> `organize-gui` is an **independent companion GUI wrapper**, not an official project of [**tfeldmann/organize**](https://github.com/tfeldmann/organize). The actual file-organization engine is `organize-tool`, distributed under the MIT License; this app only edits, validates, runs, and schedules its `config.yaml`. The complete license text and copyright notice are in [`THIRD_PARTY_LICENSES`](./THIRD_PARTY_LICENSES).
+> **One-command, zero-config install:** `brew install dainslife/tap/organize-gui` — Homebrew bundles a tested `organize-tool` v3.x engine (currently pinned to 3.4.0) in the app's private venv, so **no separate `pip`/`uv` engine install is required**.
+
 > **AI-Authored Disclosure**: All source code, documentation, packaging scripts, and icon generation logic in this project were created **purely by AI (Gemini and OpenCode agents)**.  
 > **Translation Notice**: This English README (`README.en.md`), the Japanese README (`README.ja.md`), and the in-app English/Japanese interfaces were **created with Gemini Neon**.
 
@@ -19,6 +23,7 @@ A lightweight native macOS GUI companion app built to work with [**tfeldmann/org
 ## Features
 
 - **Lightweight Native macOS `.app` (`Organize GUI.app`)**: Built solely with the Python standard library (`tkinter`/`ttk`, `curses`, `plistlib`, `urllib`) and `PyYAML` — no Electron or heavy GUI runtime. Drag `Organize GUI.app` to `/Applications` or the Dock. Current version is displayed in the window title and **Settings / About**.
+- **Bundled Engine Resolution & Validation**: Resolves the `organize` executable as **user custom path → Homebrew's bundled `libexec` venv → system PATH**. On startup it runs `<binary> --version`; invalid paths show a friendly GUI dialog and automatically fall back to the bundled engine. **Settings / About → Engine / Binary Path** shows the active path and version, lets power users point at a pipx/uv-managed engine, and offers **Reset to Bundled Default**.
 - **Visual Rule Editor & Full YAML View**: Toggle rules `ON/OFF`, reorder, clone, delete, pick watched folders with the native macOS folder dialog, insert `organize` v3 filter/action presets in one click, or edit raw `config.yaml` directly.
 - **Natural Language Rule Generation (Cal366-Style Local Parser + LLM Harness)**:
   - **Local Parser (100% Offline & Free)**: Instantly converts Korean/English sentences into valid `organize` v3 rules without any API key.
@@ -31,30 +36,34 @@ A lightweight native macOS GUI companion app built to work with [**tfeldmann/org
 
 - **100% Offline Core / Zero Data Collection**: All core features (GUI editor, local natural-language parser, `organize` execution, `launchd` scheduler, multilingual UI, local settings) run **entirely offline** on your Mac. `organize-gui` contains no telemetry, analytics, crash reporting, or remote tracking, and **never collects or transmits** your personal data or file paths.
 - **Optional LLM Feature & Third-Party Liability**: If you choose to configure your own API key/endpoint and invoke the LLM rule generator, your natural-language prompt (and any harness-repair retry YAML) is sent directly from your machine to the LLM provider you selected. Any privacy, data retention, model training, billing, or security concerns resulting from LLM usage are **strictly between you and your chosen LLM server provider**; `organize-gui` has no involvement and assumes no responsibility.
-- **Local Storage**: API keys are stored locally in `~/.config/organize-gui/settings.json` (mode `0600`), and UI language preferences are stored in `~/.config/organize-gui/ui.json`.
+- **Local Storage**: API keys are stored locally in `~/.config/organize-gui/settings.json` (mode `0600`), UI language preferences in `~/.config/organize-gui/ui.json`, and a custom engine path in `~/.config/organize-gui/engine.json`. organize's `config.yaml` is only modified when you explicitly save it in the editor.
 
 ## Getting Started
 
-### 1. Install Upstream `organize-tool`
+### 1. One-command Homebrew install (recommended)
 ```bash
-uv tool install organize-tool
-# or
-pip install organize-tool
-```
-
-### 2. Install `organize-gui`
-```bash
-# Homebrew (personal tap)
 brew install dainslife/tap/organize-gui
-
-# or pip / uv
-pip install organize-gui        # or: uv tool install organize-gui
+organize-gui
 ```
-Run `organize-gui` in a terminal to launch the GUI.
+The formula installs `organize-tool` v3.4.0 (pinned) and its dependencies into the app's **private virtualenv** at `$(brew --prefix)/opt/organize-gui/libexec`, and links only the `organize-gui` launcher into `bin/`. An existing `/opt/homebrew/bin/organize` CLI is left untouched.
+
+- Existing `~/.config/organize/config.yaml` (or `~/Library/Application Support/organize/config.yaml`) files are read on startup and are only written when you explicitly save in the editor.
+- If you already manage `organize` with pipx/uv/system Python, set it in **Settings / About → Engine / Binary Path**. **Reset to Bundled Default** switches back to the Homebrew-bundled engine at any time.
+- `launchd` jobs record the resolved engine's **absolute path**, so background runs use the exact same engine after the app closes.
+
+### 2. pip / uv install (bring your own engine)
+```bash
+# Install the engine into the same venv
+pip install "organize-gui[engine]"
+
+# Or keep using an existing organize-tool
+pip install organize-gui
+```
+A separately installed engine is discovered at `sys.prefix/bin/organize` first, then on the system PATH.
 
 ### 3. Build & Run from Source
 ```bash
-# Build native macOS .app bundle
+# Build native macOS .app bundle (also copies LICENSE/THIRD_PARTY_LICENSES)
 python3 scripts/build_app.py
 open "Organize GUI.app"
 
@@ -62,15 +71,23 @@ open "Organize GUI.app"
 python3 -m organize_gui          # Native GUI
 ```
 
+### 4. Test the Homebrew formula from source
+```bash
+# Build the current working tree instead of the release tag (developers)
+brew install --build-from-source --HEAD dainslife/tap/organize-gui
+brew test dainslife/tap/organize-gui
+```
+
 > **macOS Gatekeeper Note**: If macOS warns about an *"unidentified developer"* when opening an unsigned `Organize GUI.app` downloaded from another machine, **Right-click → Open** in Finder or run `xattr -cr "Organize GUI.app"` once in Terminal.
 
 ## Open Source & Third-Party Notices
 
 This project integrates with or depends on the following open-source software:
-- [**tfeldmann/organize**](https://github.com/tfeldmann/organize) (`organize-tool`) — MIT License
+- [**tfeldmann/organize**](https://github.com/tfeldmann/organize) (`organize-tool`) — MIT License, Copyright (c) Thomas Feldmann
 - [**PyYAML**](https://github.com/yaml/pyyaml) — MIT License
 - **Python Standard Library** — Python Software Foundation License
 
+- **Full license texts**: The upstream MIT license text and copyright notice are reproduced in [`THIRD_PARTY_LICENSES`](./THIRD_PARTY_LICENSES), which is also shipped inside the `.app` bundle at `Contents/Resources/THIRD_PARTY_LICENSES`.
 - **License**: `organize-gui` itself is released under the [MIT License](./LICENSE) — free to use, modify, and redistribute; see [`LICENSE`](./LICENSE) for the full text.
 - **Contributing**: Bug reports and pull requests are welcome. Please make sure `python3 -m unittest discover -s tests` passes before opening a PR. Contributions made with AI agents (Copilot, Claude, Gemini, etc.) are also welcome — review is done by humans.
 - **Security**: Please report vulnerabilities privately following [`SECURITY.md`](./SECURITY.md) instead of opening a public issue.
