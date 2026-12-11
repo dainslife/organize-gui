@@ -9,7 +9,8 @@
   - 기본 실행 모드(`organize-gui` / `python3 -m organize_gui` / `Organize GUI.app`)는 항상 **네이티브 GUI**입니다. (터미널 TUI는 0.8.4에서 제거됨)
   - LLM이 생성한 YAML은 반드시 `organize_gui/harness.py`의 `sanitize_and_validate_rule()`을 통과해야 하며, `organize` v1/v2 구버전 키(`folders`, `filename`, `filesize`, `{trash: true}` 등)는 v3 문법으로 자동 보정하거나 차단합니다.
 - **모듈 구조**
-  - `organize_gui/config.py`: `organize` 실행 파일 및 `config.yaml` 경로 탐색, YAML 로드/저장(`.bak` 자동 백업), `check`/`sim`/`run` 서브프로세스 래퍼, v3 필터/액션 프리셋 정의
+  - `organize_gui/engine.py`: `organize` 엔진 해석기 — 사용자 지정 경로(`~/.config/organize-gui/engine.json`) → Homebrew/앱 번들 venv(`libexec/bin/organize`) → 시스템 PATH 순으로 탐색하고, `<binary> --version`으로 실행 가능 여부·버전을 검증. 잘못된 사용자 경로는 번들 엔진으로 폴백
+  - `organize_gui/config.py`: `config.yaml` 경로 탐색, YAML 로드/저장(`.bak` 자동 백업), `check`/`sim`/`run` 서브프로세스 래퍼, v3 필터/액션 프리셋 정의. 실행 파일 탐색은 `engine.py`에 위임
   - `organize_gui/harness.py`: `organize` v3 문법 화이트리스트(`VALID_RULE_KEYS`, `VALID_FILTERS`, `VALID_ACTIONS`), 시스템 프롬프트(`ORGANIZE_V3_SYSTEM_PROMPT`), 결정론적 검증·자동 보정기, `organize check` 교차 검증
   - `organize_gui/nl_parser.py`: Cal366 스타일 오프라인 한/영 자연어 파서(`parse_local_nl`), 사용자 API 키 기반 LLM 생성기(`generate_with_llm`, 실패 시 하네스 오류 피드백 기반 1회 자동 재시도), `~/.config/organize-gui/settings.json`(권한 `600`) 설정 관리
   - `organize_gui/gui.py`: Tkinter/ttk 네이티브 macOS GUI(상단 툴바, 자연어 규칙 생성 바, LLM 설정 모달, 규칙 목록, 규칙 편집기/전체 YAML/한글 사용 매뉴얼 탭, 비동기 실행 콘솔)
@@ -19,6 +20,19 @@
   1. `python3 -m unittest discover -s tests -v` (전체 단위 테스트 통과 확인)
   2. `python3 scripts/build_app.py` (`Organize GUI.app` 번들 최신화 — `Organize GUI.app/Contents/Resources/app/organize_gui`에 소스 코드가 복사되므로 코드 수정 후 반드시 재빌드 필요)
   3. `plutil -lint "Organize GUI.app/Contents/Info.plist"`
+
+## [0.9.0] - 2026-12-11
+
+### Added
+- **엔진 해석기 (`organize_gui/engine.py`)**: `organize` 실행 파일을 **사용자 지정 경로 → Homebrew가 `libexec`에 설치한 번들 venv → 시스템 PATH** 순으로 해석하고 `<binary> --version`으로 검증. 잘못된 경로는 시작 시 GUI 경고 후 번들 엔진으로 자동 폴백
+- **설정 / 정보 → 엔진 / 실행 파일 경로**: 현재 엔진 경로·출처·버전 표시, 파일 선택기/직접 입력, **경로 저장**, **번들 기본값으로 초기화** 지원. 변경 시 launchd 스케줄도 새 절대 경로로 자동 재등록
+- **Upstream attribution**: 메인 창 하단 고정 푸터와 설정 창에 `Powered by tfeldmann/organize (MIT License)` 링크, organize-gui/엔진 버전 동시 표기. `THIRD_PARTY_LICENSES`(upstream MIT 전문 + PyYAML) 추가 및 `.app` 번들에 동봉
+- **`pip install "organize-gui[engine]"`** 옵션 추가 — pip/uv 사용자도 같은 venv에 엔진을 함께 설치 가능
+
+### Changed
+- **Homebrew formula**: `Language::Python::Virtualenv` 기반으로 전환하고 `organize-tool==3.4.0`과 전 의존성을 `libexec` 전용 venv에 고정 설치. `bin/`에는 `organize-gui`만 노출해 기존 전역 `organize` CLI와 충돌하지 않음. formula 테스트는 번들 `libexec/bin/organize --version`과 GUI 엔트리포인트 import를 검증
+- **launchd**: plist의 `ProgramArguments[0]`에 해석된 엔진의 절대 경로를 기록 — 최소 PATH 환경에서도 동일 엔진 실행 보장
+- README(한/영/일): 원문 프로젝트 고지, Homebrew 한 줄 설치, 사용자 지정 엔진 경로, 라이선스 파일 안내 추가
 
 ## [0.8.6] - 2026-12-08
 
