@@ -12,6 +12,13 @@ dependencies = [
     "PyYAML>=6.0.4",
 ]
 
+[project.optional-dependencies]
+# The Homebrew formula bundles organize-tool in its own venv. pip/uv users can
+# opt into the same self-contained layout with: pip install "organize-gui[engine]"
+engine = [
+    "organize-tool>=3.4,<4; python_version >= '3.11'",
+]
+
 [project.scripts]
 organize-gui = "organize_gui.cli:main"
 

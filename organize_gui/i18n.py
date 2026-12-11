@@ -68,6 +68,44 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "settings_version": "현재 버전:",
         "settings_repo": "GitHub 리포지토리:",
         "settings_upstream": "연동 원본 프로젝트:",
+        "settings_engine": "엔진 / 실행 파일 경로",
+        "settings_engine_status": "현재 엔진:",
+        "settings_engine_active": "현재 경로:",
+        "settings_engine_path": "사용자 지정 경로:",
+        "settings_engine_browse": "찾아보기…",
+        "settings_engine_save": "경로 저장",
+        "settings_engine_reset": "번들 기본값으로 초기화",
+        "settings_engine_note": (
+            "비워 두면 Homebrew가 libexec에 설치한 번들 엔진을 사용합니다. "
+            "pipx/uv 등으로 직접 관리하는 organize가 있으면 실행 파일 전체 경로를 지정하세요."
+        ),
+        "settings_attribution": "Powered by tfeldmann/organize (MIT License)",
+        "settings_versions": "Organize GUI v{gui} · organize 엔진 v{engine}",
+        "settings_versions_no_engine": "Organize GUI v{gui} · organize 엔진 없음",
+        "engine_source_custom": "사용자 지정",
+        "engine_source_bundled": "번들",
+        "engine_source_path": "시스템 PATH",
+        "engine_status": "{source} (organize v{version})",
+        "engine_status_missing": "엔진을 찾을 수 없습니다",
+        "engine_err_not_found": "파일이 없습니다: {path}",
+        "engine_err_not_executable": "실행 권한이 없거나 실행할 수 없습니다: {path}",
+        "engine_err_timeout": "`--version` 응답 시간이 초과되었습니다: {path}",
+        "engine_err_run_failed": "`--version` 실행에 실패했습니다: {path}\n{detail}",
+        "engine_err_bad_output": "버전 문자열을 확인할 수 없습니다: {path}\n{detail}",
+        "engine_validation_title": "organize 엔진 확인 실패",
+        "engine_saved_title": "엔진 경로 저장됨",
+        "engine_saved_body": "{path}\n(organize v{version}) 엔진을 사용합니다.",
+        "engine_reset_title": "번들 엔진으로 초기화",
+        "engine_reset_body": "사용자 지정 경로를 지우고 번들 기본 엔진으로 돌아왔습니다.",
+        "engine_startup_fallback": (
+            "저장된 사용자 지정 엔진을 사용할 수 없어 번들/PATH 엔진으로 대체했습니다.\n\n{err}"
+        ),
+        "engine_startup_missing": (
+            "`organize` 엔진을 찾을 수 없습니다.\n"
+            "설정 / 정보 → 엔진 / 실행 파일 경로에서 직접 지정해 주세요.\n\n{err}"
+        ),
+        "engine_launchd_resynced": "자동 실행 스케줄을 새 엔진 경로로 갱신했습니다.",
+        "engine_launchd_resync_failed": "자동 실행 스케줄 갱신 실패: {err}",
         "settings_donate": "저자 후원 (기부):",
         "settings_privacy": (
             "• 기본 기능(편집·로컬 파서·실행·launchd)은 100% 오프라인으로 동작하며\n"
@@ -208,6 +246,44 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "settings_version": "Current Version:",
         "settings_repo": "GitHub Repository:",
         "settings_upstream": "Upstream Engine:",
+        "settings_engine": "Engine / Binary Path",
+        "settings_engine_status": "Active engine:",
+        "settings_engine_active": "Active path:",
+        "settings_engine_path": "Custom path:",
+        "settings_engine_browse": "Browse…",
+        "settings_engine_save": "Save Path",
+        "settings_engine_reset": "Reset to Bundled Default",
+        "settings_engine_note": (
+            "Leave empty to use the bundled engine installed by Homebrew in libexec. "
+            "If you manage organize yourself with pipx/uv, point this at the full executable path."
+        ),
+        "settings_attribution": "Powered by tfeldmann/organize (MIT License)",
+        "settings_versions": "Organize GUI v{gui} · organize engine v{engine}",
+        "settings_versions_no_engine": "Organize GUI v{gui} · organize engine not found",
+        "engine_source_custom": "Custom",
+        "engine_source_bundled": "Bundled",
+        "engine_source_path": "System PATH",
+        "engine_status": "{source} (organize v{version})",
+        "engine_status_missing": "Engine not found",
+        "engine_err_not_found": "File not found: {path}",
+        "engine_err_not_executable": "Not executable: {path}",
+        "engine_err_timeout": "`--version` timed out: {path}",
+        "engine_err_run_failed": "`--version` failed: {path}\n{detail}",
+        "engine_err_bad_output": "Could not parse a version string: {path}\n{detail}",
+        "engine_validation_title": "organize Engine Check Failed",
+        "engine_saved_title": "Engine Path Saved",
+        "engine_saved_body": "{path}\nUsing organize v{version}.",
+        "engine_reset_title": "Reset to Bundled Engine",
+        "engine_reset_body": "The custom path was removed; the bundled default engine is active again.",
+        "engine_startup_fallback": (
+            "The saved custom engine is unusable, so the bundled/PATH engine was selected instead.\n\n{err}"
+        ),
+        "engine_startup_missing": (
+            "No `organize` engine could be found.\n"
+            "Set one in Settings / About → Engine / Binary Path.\n\n{err}"
+        ),
+        "engine_launchd_resynced": "The auto-run schedule was updated to the new engine path.",
+        "engine_launchd_resync_failed": "Could not update the auto-run schedule: {err}",
         "settings_donate": "Support the Author (Donate):",
         "settings_privacy": (
             "• Core features (editor, local parser, organize runner, launchd) run 100% offline\n"
@@ -349,6 +425,44 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "settings_version": "現在のバージョン:",
         "settings_repo": "GitHub リポジトリ:",
         "settings_upstream": "連携元の本体プロジェクト:",
+        "settings_engine": "エンジン / 実行ファイルのパス",
+        "settings_engine_status": "現在のエンジン:",
+        "settings_engine_active": "現在のパス:",
+        "settings_engine_path": "カスタムパス:",
+        "settings_engine_browse": "参照…",
+        "settings_engine_save": "パスを保存",
+        "settings_engine_reset": "同梱の既定値に戻す",
+        "settings_engine_note": (
+            "空欄の場合は Homebrew が libexec にインストールした同梱エンジンを使用します。"
+            "pipx/uv 等で管理している organize がある場合は実行ファイルの絶対パスを指定してください。"
+        ),
+        "settings_attribution": "Powered by tfeldmann/organize (MIT License)",
+        "settings_versions": "Organize GUI v{gui} · organize エンジン v{engine}",
+        "settings_versions_no_engine": "Organize GUI v{gui} · organize エンジンなし",
+        "engine_source_custom": "カスタム",
+        "engine_source_bundled": "同梱",
+        "engine_source_path": "システム PATH",
+        "engine_status": "{source} (organize v{version})",
+        "engine_status_missing": "エンジンが見つかりません",
+        "engine_err_not_found": "ファイルがありません: {path}",
+        "engine_err_not_executable": "実行権限がないか実行できません: {path}",
+        "engine_err_timeout": "`--version` がタイムアウトしました: {path}",
+        "engine_err_run_failed": "`--version` の実行に失敗しました: {path}\n{detail}",
+        "engine_err_bad_output": "バージョン文字列を確認できません: {path}\n{detail}",
+        "engine_validation_title": "organize エンジンの確認に失敗しました",
+        "engine_saved_title": "エンジンパスを保存しました",
+        "engine_saved_body": "{path}\n(organize v{version}) エンジンを使用します。",
+        "engine_reset_title": "同梱エンジンに戻しました",
+        "engine_reset_body": "カスタムパスを削除し、同梱の既定エンジンに戻しました。",
+        "engine_startup_fallback": (
+            "保存されたカスタムエンジンを使用できないため、同梱/PATH のエンジンに切り替えました。\n\n{err}"
+        ),
+        "engine_startup_missing": (
+            "`organize` エンジンが見つかりません。\n"
+            "設定 / 情報 → エンジン / 実行ファイルのパスで指定してください。\n\n{err}"
+        ),
+        "engine_launchd_resynced": "自動実行スケジュールを新しいエンジンパスに更新しました。",
+        "engine_launchd_resync_failed": "自動実行スケジュールの更新に失敗しました: {err}",
         "settings_donate": "作者への支援（寄付）:",
         "settings_privacy": (
             "• 基本機能（編集・ローカル解析・実行・launchd）は完全にオフラインで動作し、\n"

@@ -98,21 +98,18 @@ def subprocess_env(base: dict[str, str] | None = None) -> dict[str, str]:
 
 
 def find_organize_binary() -> str | None:
-    """Locate the `organize` CLI executable across common macOS paths."""
-    found = shutil.which("organize")
-    if found:
-        return found
+    """Return the active `organize` executable, or None if no engine is usable.
 
-    candidates = [
-        Path.home() / ".local" / "bin" / "organize",
-        Path("/opt/homebrew/bin/organize"),
-        Path("/usr/local/bin/organize"),
-        Path.home() / ".pyenv" / "shims" / "organize",
-    ]
-    for candidate in candidates:
-        if candidate.is_file() and os.access(candidate, os.X_OK):
-            return str(candidate)
-    return None
+    Resolution lives in :mod:`organize_gui.engine` so the GUI, the CLI, and
+    launchd all agree on exactly one binary: user custom path first, then the
+    venv bundled by Homebrew (``libexec/bin/organize``), then PATH.
+    """
+    # Imported lazily: engine.py needs subprocess_env/migrated_config_path from
+    # this module, and a top-level import here would create a cycle.
+    from organize_gui.engine import resolve_engine
+
+    engine = resolve_engine().engine
+    return str(engine.path) if engine is not None else None
 
 
 def discover_config_path(explicit_path: str | None = None) -> Path:
@@ -274,6 +271,8 @@ def run_organize_command(action: str, config_path: Path) -> CommandResult:
             stdout="",
             stderr=(
                 "`organize` CLI를 찾을 수 없습니다.\n"
+                "Homebrew 설치라면 `brew reinstall organize-gui`로 번들 엔진을 복구하거나,\n"
+                "설정 / 정보 → 엔진 / 실행 파일 경로에서 직접 지정해 주세요.\n"
                 "설치 예시: uv tool install organize-tool  또는  pip install organize-tool"
             ),
             command=["organize", action, str(config_path)],

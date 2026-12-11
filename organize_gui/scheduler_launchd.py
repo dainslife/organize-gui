@@ -72,15 +72,24 @@ def build_launchd_plist(
     organize_bin: str,
     label: str = AGENT_LABEL,
 ) -> dict[str, Any]:
-    """Build a valid macOS LaunchAgent plist dictionary."""
+    """Build a valid macOS LaunchAgent plist dictionary.
+
+    launchd starts jobs with a minimal PATH, so the engine is stored as a fully
+    resolved absolute path. ``organize_bin`` comes from the same resolver the
+    GUI uses (custom override -> bundled venv -> PATH), which keeps interactive
+    runs and background runs on exactly the same engine.
+    """
     expanded_config = str(config_path.expanduser().resolve())
+    # absolute(), not resolve(): preserve a pipx/uv symlink so the launchd job
+    # survives upgrades of the engine's versioned venv target.
+    absolute_bin = str(Path(organize_bin).expanduser().absolute())
     path_env = (
         f"/opt/homebrew/bin:/usr/local/bin:{Path.home() / '.local' / 'bin'}:"
         f"{Path.home() / '.pyenv' / 'shims'}:/usr/bin:/bin:/usr/sbin:/sbin"
     )
     plist: dict[str, Any] = {
         "Label": label,
-        "ProgramArguments": [organize_bin, "run", expanded_config],
+        "ProgramArguments": [absolute_bin, "run", expanded_config],
         "EnvironmentVariables": {
             "PATH": path_env,
             "LANG": "en_US.UTF-8",
@@ -228,7 +237,11 @@ def install_launchd_schedule(
     if not organize_bin:
         return ScheduleActionResult(
             ok=False,
-            message="`organize` CLI를 찾을 수 없습니다. 먼저 `uv tool install organize-tool`로 설치해 주세요.",
+            message=(
+                "`organize` CLI를 찾을 수 없습니다. Homebrew 번들 엔진이 손상되었다면 "
+                "`brew reinstall organize-gui`로 복구하거나, "
+                "설정 / 정보 → 엔진 / 실행 파일 경로에서 직접 지정해 주세요."
+            ),
         )
 
     LOG_STDOUT_PATH.parent.mkdir(parents=True, exist_ok=True)

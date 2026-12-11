@@ -156,6 +156,14 @@ def build_app() -> Path:
     # Generate AppIcon.icns
     _build_icns(resources_dir / "AppIcon.icns")
 
+    # Ship attribution alongside the binary. macOS app bundles are commonly
+    # redistributed; keeping the upstream MIT notice inside the bundle makes
+    # the attribution requirement explicit rather than implied.
+    for legal_name in ("LICENSE", "THIRD_PARTY_LICENSES"):
+        legal_source = ROOT / legal_name
+        if legal_source.is_file():
+            shutil.copy2(legal_source, resources_dir / legal_name)
+
     # Write Info.plist
     info_plist = {
         "CFBundleName": APP_NAME,
@@ -166,6 +174,10 @@ def build_app() -> Path:
         "CFBundleExecutable": APP_NAME,
         "CFBundleIconFile": "AppIcon",
         "CFBundlePackageType": "APPL",
+        "NSHumanReadableCopyright": (
+            "MIT License. Powered by tfeldmann/organize (MIT License). "
+            "See Contents/Resources/THIRD_PARTY_LICENSES."
+        ),
         "LSMinimumSystemVersion": "12.0",
         "NSHighResolutionCapable": True,
         "CFBundleDocumentTypes": [
