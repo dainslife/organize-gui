@@ -45,6 +45,38 @@ class TestI18n(unittest.TestCase):
         for lang in ("ko", "en", "ja"):
             self.assertIn("btn_open_donate", TRANSLATIONS[lang])
 
+    def test_engine_status_and_error_keys_exist_in_every_language(self) -> None:
+        """These keys are built dynamically as f"engine_err_{code}"."""
+        from organize_gui.engine import EngineError, EngineSource
+
+        required = {
+            "settings_engine",
+            "settings_engine_status",
+            "settings_engine_path",
+            "settings_engine_browse",
+            "settings_engine_save",
+            "settings_engine_reset",
+            "settings_engine_note",
+            "settings_attribution",
+            "settings_versions",
+            "settings_versions_no_engine",
+            "engine_status",
+            "engine_status_missing",
+            "engine_validation_title",
+            "engine_startup_fallback",
+            "engine_startup_missing",
+            "engine_saved_title",
+            "engine_saved_body",
+            "engine_reset_title",
+            "engine_reset_body",
+            "engine_launchd_resynced",
+            "engine_launchd_resync_failed",
+        }
+        required |= {f"engine_source_{source.value}" for source in EngineSource}
+        required |= {f"engine_err_{error.value}" for error in EngineError}
+        for lang in ("ko", "en", "ja"):
+            self.assertEqual(required - set(TRANSLATIONS[lang]), set(), lang)
+
     def test_every_tr_key_used_in_gui_exists(self) -> None:
         """A typo'd tr() key silently renders the raw key string in the UI."""
         source = Path(__file__).resolve().parent.parent / "organize_gui" / "gui.py"

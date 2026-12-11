@@ -41,6 +41,27 @@ class TestLaunchdScheduler(unittest.TestCase):
         self.assertEqual(len(p_watch["WatchPaths"]), 2)
         self.assertEqual(p_watch["ThrottleInterval"], 10)
 
+    def test_program_arguments_are_absolute_for_launchd(self) -> None:
+        """launchd runs with a minimal PATH, so the engine must be absolute."""
+        cfg = Path("/tmp/config.yaml")
+        for raw in ("organize", "~/bin/organize", "../bin/organize"):
+            payload = build_launchd_plist(LaunchdSchedule(mode="interval"), cfg, raw)
+            engine_arg = payload["ProgramArguments"][0]
+            self.assertTrue(Path(engine_arg).is_absolute(), engine_arg)
+
+    def test_install_without_engine_returns_friendly_error(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            plist_path = Path(tmp) / "agent.plist"
+            with patch("organize_gui.scheduler_launchd.find_organize_binary", return_value=None):
+                res = install_launchd_schedule(
+                    LaunchdSchedule(enabled=True),
+                    Path(tmp) / "config.yaml",
+                    plist_path=plist_path,
+                )
+            self.assertFalse(res.ok)
+            self.assertIn("엔진", res.message)
+            self.assertFalse(plist_path.exists())
+
     def test_plist_round_trip(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             plist_path = Path(tmp) / "dev.organizegui.organize.plist"
