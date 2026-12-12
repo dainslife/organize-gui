@@ -154,5 +154,63 @@ class TestConfig(unittest.TestCase):
         self.assertIn("PYTHONHOME", base)
 
 
+
+class ConfigRobustnessTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.base = Path(self._tmp.name)
+
+    def test_non_mapping_rule_is_reported_not_crashing(self) -> None:
+        from organize_gui.config import load_config_safely
+
+        cfg = self.base / "config.yaml"
+        cfg.write_text("rules:\n  - just a string\n", encoding="utf-8")
+        data, existed, err = load_config_safely(cfg)
+        self.assertIsNotNone(err)
+        self.assertIn("1번째", err)
+        # The starter config is safe to normalize (this used to raise in the GUI).
+        [normalize_rule(r) for r in data["rules"]]
+
+    def test_broken_config_survives_two_saves(self) -> None:
+        cfg = self.base / "config.yaml"
+        cfg.write_text("rules: [unclosed\n", encoding="utf-8")
+        save_config(cfg, {"rules": []})
+        save_config(cfg, {"rules": []})
+        broken = list(self.base.glob("config.yaml.broken-*.bak"))
+        self.assertEqual(len(broken), 1)
+        self.assertEqual(broken[0].read_text(encoding="utf-8"), "rules: [unclosed\n")
+
+    def test_valid_config_gets_no_broken_copy(self) -> None:
+        cfg = self.base / "config.yaml"
+        save_config(cfg, {"rules": []})
+        save_config(cfg, {"rules": []})
+        self.assertEqual(list(self.base.glob("*.broken-*")), [])
+        self.assertTrue((self.base / "config.yaml.bak").exists())
+
+    def test_symlinked_config_is_written_through(self) -> None:
+        real = self.base / "dotfiles" / "organize.yaml"
+        real.parent.mkdir()
+        real.write_text("rules: []\n", encoding="utf-8")
+        link = self.base / "config.yaml"
+        link.symlink_to(real)
+        save_config(link, {"rules": [{"name": "x"}]})
+        self.assertTrue(link.is_symlink())
+        self.assertIn("name: x", real.read_text(encoding="utf-8"))
+
+    def test_hanging_engine_does_not_block_discovery(self) -> None:
+        import subprocess
+        from unittest.mock import patch
+
+        from organize_gui.config import discover_config_path
+
+        with patch.dict(os.environ, {"ORGANIZE_CONFIG": "", "XDG_CONFIG_HOME": str(self.base)}), \
+             patch("organize_gui.config.find_organize_binary", return_value="/bin/organize"), \
+             patch("organize_gui.config.subprocess.run",
+                   side_effect=subprocess.TimeoutExpired(cmd="organize", timeout=5)):
+            path = discover_config_path(None)
+        self.assertEqual(path.name, "config.yaml")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -145,7 +146,9 @@ def discover_config_path(explicit_path: str | None = None) -> Path:
             if proc.returncode == 0 and proc.stdout.strip():
                 candidate = Path(proc.stdout.strip().splitlines()[-1]).expanduser()
                 return candidate
-        except OSError:
+        except (OSError, subprocess.TimeoutExpired):
+            # A hung engine must not block or crash app startup; fall back
+            # to the standard config locations below.
             pass
 
     xdg_home = os.environ.get("XDG_CONFIG_HOME")
@@ -200,6 +203,10 @@ def load_config(path: Path) -> tuple[dict[str, Any], bool]:
         data["rules"] = []
     if not isinstance(data["rules"], list):
         raise ValueError("config.yaml의 'rules' 항목은 리스트여야 합니다.")
+    for index, rule in enumerate(data["rules"], start=1):
+        if not isinstance(rule, dict):
+            # normalize_rule() would crash the GUI on startup otherwise.
+            raise ValueError(f"config.yaml의 {index}번째 규칙이 YAML 매핑이 아닙니다: {rule!r}")
     return data, True
 
 
@@ -227,16 +234,36 @@ def dump_yaml(data: Any) -> str:
     )
 
 
+def _is_loadable(path: Path) -> bool:
+    try:
+        load_config(path)
+        return True
+    except Exception:  # noqa: BLE001 — any parse/shape error means "not loadable"
+        return False
+
+
 def save_config(path: Path, data: dict[str, Any], create_backup: bool = True) -> Path | None:
-    """Save config.yaml safely with optional .bak backup."""
-    path.parent.mkdir(parents=True, exist_ok=True)
+    """Save config.yaml safely with optional .bak backup.
+
+    * A symlinked config (dotfiles repo, iCloud) is written through to its
+      target instead of being replaced by a regular file.
+    * ``config.yaml.bak`` is rotated on every save. If the file on disk could
+      not be loaded (the GUI started on a starter config), it is also kept as
+      ``config.yaml.broken-<timestamp>.bak`` so the next save cannot rotate the
+      user's only copy away.
+    """
+    target = path.resolve() if path.is_symlink() else path
+    target.parent.mkdir(parents=True, exist_ok=True)
     backup_path: Path | None = None
-    if create_backup and path.exists():
+    if create_backup and target.exists():
+        if not _is_loadable(target):
+            stamp = time.strftime("%Y%m%d-%H%M%S")
+            shutil.copy2(target, path.with_name(f"{path.name}.broken-{stamp}.bak"))
         backup_path = path.with_suffix(path.suffix + ".bak")
-        shutil.copy2(path, backup_path)
+        shutil.copy2(target, backup_path)
 
     # Atomic write so readers never observe a half-written config.yaml.
-    atomic_write_text(path, dump_yaml(data))
+    atomic_write_text(target, dump_yaml(data))
     return backup_path
 
 
