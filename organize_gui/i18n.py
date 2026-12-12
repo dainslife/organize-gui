@@ -687,6 +687,19 @@ def tr(lang: str, key: str, **kwargs: object) -> str:
     return text.format(**kwargs) if kwargs else text
 
 
+#: Weekday names in launchd order (0 = Sunday .. 6 = Saturday).
+WEEKDAY_NAMES: dict[str, tuple[str, ...]] = {
+    "ko": ("일요일", "월요일", "화요일", "수요일", "목요일", "금요일", "토요일"),
+    "en": ("Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"),
+    "ja": ("日曜日", "月曜日", "火曜日", "水曜日", "木曜日", "金曜日", "土曜日"),
+}
+
+
+def weekday_names(lang: str) -> tuple[str, ...]:
+    """Localized weekday names; index == launchd ``Weekday`` value."""
+    return WEEKDAY_NAMES.get(lang, WEEKDAY_NAMES["ko"])
+
+
 def get_manual(lang: str) -> str:
     return MANUAL_TEXT.get(lang, MANUAL_TEXT["ko"])
 

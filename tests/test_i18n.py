@@ -93,5 +93,19 @@ class TestI18n(unittest.TestCase):
                     text.format(**{t: "x" for t in tokens})
 
 
+class WeekdayNamesTest(unittest.TestCase):
+    def test_every_language_has_seven_unique_days_sunday_first(self) -> None:
+        from organize_gui.i18n import TRANSLATIONS, weekday_names
+        from organize_gui.scheduler_launchd import WEEKDAY_LABELS
+
+        for lang in TRANSLATIONS:
+            with self.subTest(lang=lang):
+                names = weekday_names(lang)
+                self.assertEqual(len(set(names)), 7)
+        # Korean keeps the scheduler's existing labels and launchd numbering.
+        self.assertEqual(list(weekday_names("ko")), [label for _, label in WEEKDAY_LABELS])
+        self.assertEqual(weekday_names("en")[0], "Sunday")
+
+
 if __name__ == "__main__":
     unittest.main()

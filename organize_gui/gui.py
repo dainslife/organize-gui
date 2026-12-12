@@ -54,9 +54,9 @@ from organize_gui.i18n import (
     load_language,
     save_language,
     tr,
+    weekday_names,
 )
 from organize_gui.scheduler_launchd import (
-    WEEKDAY_LABELS,
     LaunchdSchedule,
     extract_rule_locations,
     install_launchd_schedule,
@@ -1512,9 +1512,10 @@ class OrganizeGUI(tk.Tk):
         var_interval = tk.StringVar(value=str(current.interval_minutes))
         var_hour = tk.StringVar(value=f"{current.hour:02d}")
         var_min = tk.StringVar(value=f"{current.minute:02d}")
-        weekday_names = [label for _, label in WEEKDAY_LABELS]
-        cur_wd_label = dict(WEEKDAY_LABELS).get(current.weekday, "월요일")
-        var_weekday = tk.StringVar(value=cur_wd_label)
+        # The schedule dialog used the Korean names in every language.
+        day_names = list(weekday_names(self.lang))
+        cur_wd = current.weekday if 0 <= current.weekday < len(day_names) else 1
+        var_weekday = tk.StringVar(value=day_names[cur_wd])
         var_run_at_load = tk.BooleanVar(value=current.run_at_load)
 
         mode_frame = ttk.LabelFrame(frm, text=tr(self.lang, "sched_mode_frame"), padding=8)
@@ -1541,7 +1542,7 @@ class OrganizeGUI(tk.Tk):
         ttk.Entry(time_box, textvariable=var_min, width=4).pack(side=tk.LEFT)
 
         ttk.Label(opt_frame, text=tr(self.lang, "sched_weekday")).grid(row=0, column=4, sticky=tk.W, padx=(0, 4))
-        ttk.Combobox(opt_frame, textvariable=var_weekday, values=weekday_names, state="readonly", width=8).grid(
+        ttk.Combobox(opt_frame, textvariable=var_weekday, values=day_names, state="readonly", width=8).grid(
             row=0, column=5, sticky=tk.W
         )
 
@@ -1591,7 +1592,7 @@ class OrganizeGUI(tk.Tk):
                 messagebox.showerror(tr(self.lang, "err_sched_nums_title"), tr(self.lang, "err_sched_nums"))
                 return
 
-            wd_map = {label: num for num, label in WEEKDAY_LABELS}
+            wd_map = {label: num for num, label in enumerate(day_names)}
             watch_lines = [ln.strip() for ln in txt_watch.get("1.0", tk.END).splitlines() if ln.strip()]
             sched = LaunchdSchedule(
                 enabled=True,
