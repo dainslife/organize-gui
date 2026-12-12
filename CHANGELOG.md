@@ -14,12 +14,32 @@
   - `organize_gui/harness.py`: `organize` v3 문법 화이트리스트(`VALID_RULE_KEYS`, `VALID_FILTERS`, `VALID_ACTIONS`), 시스템 프롬프트(`ORGANIZE_V3_SYSTEM_PROMPT`), 결정론적 검증·자동 보정기, `organize check` 교차 검증
   - `organize_gui/nl_parser.py`: Cal366 스타일 오프라인 한/영 자연어 파서(`parse_local_nl`), 사용자 API 키 기반 LLM 생성기(`generate_with_llm`, 실패 시 하네스 오류 피드백 기반 1회 자동 재시도), `~/.config/organize-gui/settings.json`(권한 `600`) 설정 관리
   - `organize_gui/gui.py`: Tkinter/ttk 네이티브 macOS GUI(상단 툴바, 자연어 규칙 생성 바, LLM 설정 모달, 규칙 목록, 규칙 편집기/전체 YAML/한글 사용 매뉴얼 탭, 비동기 실행 콘솔)
+  - `organize_gui/fsutil.py`: 원자적 파일 쓰기(`atomic_write_text/bytes`, 비밀 파일은 생성 시점부터 `0600`), 홈 경로 축약(`contract_home`), 로그 끝부분 읽기(`read_tail`) 공용 헬퍼
   - `organize_gui/cli.py`, `organize_gui/__main__.py`: CLI 진입점
   - `scripts/build_app.py`: 순수 Python PNG/ICNS 아이콘 생성 + 자체 번들(`Contents/Resources/app/organize_gui`)을 포함한 `Organize GUI.app` 빌드 스크립트
 - **수정 후 필수 검증 절차**
   1. `python3 -m unittest discover -s tests -v` (전체 단위 테스트 통과 확인)
   2. `python3 scripts/build_app.py` (`Organize GUI.app` 번들 최신화 — `Organize GUI.app/Contents/Resources/app/organize_gui`에 소스 코드가 복사되므로 코드 수정 후 반드시 재빌드 필요)
   3. `plutil -lint "Organize GUI.app/Contents/Info.plist"`
+
+## [Unreleased]
+
+### Fixed
+- 로컬 자연어 파서: `7일이 지난 zip 삭제`처럼 `일` 뒤에 조사가 붙으면 날짜 조건이 빠져 **모든 zip을 휴지통으로 보내던 규칙**이 만들어지던 문제. `12월 7일` 같은 날짜는 경과일로 읽지 않음
+- 로컬 파서: 영어 단어 `download`/`part`와 목적지 폴더 이름(`~/Archive/zip`)을 확장자로 잘못 읽던 문제
+- 시작 시 `organize show --path`가 멈추면(타임아웃) 앱이 죽던 문제, `rules`에 매핑이 아닌 항목이 있으면 GUI가 죽던 문제
+- 읽을 수 없는 config를 저장할 때 원본을 `config.yaml.broken-<시각>.bak`으로 따로 보존 (두 번째 저장에서 `.bak`이 덮여 원본이 사라지던 문제). 심볼릭 링크 config는 링크를 유지한 채 대상 파일에 저장
+- `launchctl`이 없거나 멈춰도 예약 창에서 예외 대신 실패 메시지 표시, 손으로 고친 plist 값이 이상해도 로드 가능, `/Users/me2`가 `~2`로 표시되던 문제, 큰 예약 로그를 통째로 읽던 문제
+- 백그라운드 작업 결과를 Tk 스레드에서 전달(큐 폴링). 작업 중 예외가 나도 Check/Sim/Run·자연어 버튼이 다시 켜짐
+- 예약 창 요일 이름이 영어/일본어 UI에서도 한국어로 나오던 문제
+- 탭 전환·규칙 선택만 해도 "저장 안 됨" 상태가 되던 문제
+
+### Added
+- 하네스 안전 경고: `shell`/`python` 액션·필터(임의 코드 실행), `delete`(영구 삭제), 필터 없는 삭제/휴지통 규칙에 경고 표시
+- LLM 응답이 차단되거나 형식이 다를 때 `KeyError` 대신 읽을 수 있는 오류 메시지
+
+### Changed
+- 원자적 쓰기 코드 5곳을 `organize_gui/fsutil.py` 하나로 통합, `launchctl` 호출·엔진 미발견 메시지 중복 제거 (동작 동일)
 
 ## [0.9.0] - 2026-12-11
 
