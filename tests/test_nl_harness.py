@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import unicodedata
 import unittest
 from unittest import mock
 
@@ -88,7 +89,11 @@ class TestLocalNLParser(unittest.TestCase):
         self.assertEqual(res.rule["locations"], ["~/Desktop"])
         self.assertIn({"extension": "png"}, res.rule["filters"])
         self.assertIn({"size": ">= 5MB"}, res.rule["filters"])
-        self.assertIn({"name": {"contains": "Screenshot"}}, res.rule["filters"])
+        korean = "스크린샷"
+        self.assertIn(
+            {"name": {"contains": ["Screenshot", korean, unicodedata.normalize("NFD", korean)]}},
+            res.rule["filters"],
+        )
         self.assertEqual(
             res.rule["actions"],
             [{"move": {"dest": "~/Desktop/Screenshots/", "on_conflict": "rename_new"}}],

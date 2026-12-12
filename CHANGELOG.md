@@ -24,6 +24,9 @@
 
 ## [Unreleased]
 
+### Fixed
+- **`organize_gui/nl_parser.py`**: 한국어 macOS에서 "스크린샷" 규칙이 파일을 하나도 잡지 못하던 버그 수정 — 시스템 언어가 한국어면 스크린샷 파일명이 `스크린샷 …`으로 저장되는데 필터는 `Screenshot`만 찾고 있었음. 이제 `name.contains`에 `Screenshot`, `스크린샷`(NFC), NFD 분해형을 함께 넣어 시스템 언어·유니코드 정규화 형태와 관계없이 매칭 (회귀 테스트 갱신)
+
 ## [0.9.1] - 2026-12-12
 
 ### Fixed
