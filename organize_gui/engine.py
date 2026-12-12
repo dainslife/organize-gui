@@ -33,6 +33,7 @@ from enum import Enum
 from pathlib import Path
 
 from organize_gui.config import migrated_config_path, subprocess_env
+from organize_gui.fsutil import atomic_write_text
 
 #: Environment override used by packagers/tests to point at a bundled engine.
 BUNDLED_ENGINE_ENV = "ORGANIZE_GUI_BUNDLED_ENGINE"
@@ -263,16 +264,8 @@ def save_custom_engine_path(binary_path: str | None, path: Path | None = None) -
         settings_path.unlink(missing_ok=True)
         return
 
-    settings_path.parent.mkdir(parents=True, exist_ok=True)
-    tmp_path = settings_path.with_name(settings_path.name + ".tmp")
     payload = json.dumps({"binary_path": value}, ensure_ascii=False, indent=2)
-    try:
-        fd = os.open(tmp_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, "w", encoding="utf-8") as fp:
-            fp.write(payload)
-        os.replace(tmp_path, settings_path)
-    finally:
-        tmp_path.unlink(missing_ok=True)
+    atomic_write_text(settings_path, payload, mode=0o600)
 
 
 def resolve_engine(

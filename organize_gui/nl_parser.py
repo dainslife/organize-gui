@@ -15,6 +15,7 @@ from typing import Any
 
 from organize_gui import __version__
 from organize_gui.config import migrated_config_path
+from organize_gui.fsutil import atomic_write_text
 from organize_gui.harness import (
     ORGANIZE_V3_SYSTEM_PROMPT,
     sanitize_and_validate_rule,
@@ -94,6 +95,11 @@ PROVIDER_CATALOG: dict[str, dict[str, Any]] = {
     },
 }
 
+#: Providers that speak the OpenAI ``/chat/completions`` wire format.
+OPENAI_COMPATIBLE_PROVIDERS: frozenset[str] = frozenset(
+    {"openai", "openrouter", "grok", "opencode_go", "ollama", "openai_compat"}
+)
+
 DEFAULT_MODELS: dict[str, str] = {
     key: meta["models"][0] for key, meta in PROVIDER_CATALOG.items()
 }
@@ -158,23 +164,14 @@ def load_llm_settings(path: Path = SETTINGS_PATH) -> LLMSettings:
 
 
 def save_llm_settings(settings: LLMSettings, path: Path = SETTINGS_PATH) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
     payload = {
         "provider": settings.provider,
         "api_key": settings.api_key.strip(),
         "model": settings.resolved_model(),
         "base_url": settings.base_url.strip(),
     }
-    # Atomic + permission-safe write: the temp file is created 0o600 from the
-    # start (never world-readable), then atomically replaces the target.
-    tmp_path = path.with_name(path.name + ".tmp")
-    try:
-        fd = os.open(tmp_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, "w", encoding="utf-8") as fp:
-            fp.write(json.dumps(payload, ensure_ascii=False, indent=2))
-        os.replace(tmp_path, path)
-    finally:
-        tmp_path.unlink(missing_ok=True)
+    # The file holds an API key: create it 0o600 from the start.
+    atomic_write_text(path, json.dumps(payload, ensure_ascii=False, indent=2), mode=0o600)
 
 
 def _is_valid_abs_path(candidate: str) -> bool:
@@ -451,7 +448,7 @@ def _call_llm_provider(settings: LLMSettings, messages: list[dict[str, str]]) ->
         data = _http_post_json(url, headers, payload)
         return data["candidates"][0]["content"]["parts"][0]["text"]
 
-    if provider in {"openai", "openrouter", "grok", "opencode_go", "ollama", "openai_compat"}:
+    if provider in OPENAI_COMPATIBLE_PROVIDERS:
         url = _join_endpoint(base, "/chat/completions")
         headers: dict[str, str] = {}
         if api_key:

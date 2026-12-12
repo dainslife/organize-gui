@@ -6,10 +6,10 @@ English and Japanese translations were created with Gemini Neon.
 from __future__ import annotations
 
 import json
-import os
 from pathlib import Path
 
 from organize_gui.config import migrated_config_path
+from organize_gui.fsutil import atomic_write_text
 
 UI_SETTINGS_PATH = migrated_config_path("ui.json")
 REPO_URL = "https://github.com/dainslife/organize-gui"
@@ -705,10 +705,4 @@ def load_language(path: Path = UI_SETTINGS_PATH) -> str:
 def save_language(lang: str, path: Path = UI_SETTINGS_PATH) -> None:
     if lang not in TRANSLATIONS:
         lang = "ko"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp_path = path.with_name(path.name + ".tmp")
-    try:
-        tmp_path.write_text(json.dumps({"language": lang}, ensure_ascii=False, indent=2), encoding="utf-8")
-        os.replace(tmp_path, path)
-    finally:
-        tmp_path.unlink(missing_ok=True)
+    atomic_write_text(path, json.dumps({"language": lang}, ensure_ascii=False, indent=2))

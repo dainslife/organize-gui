@@ -11,6 +11,16 @@ from typing import Any
 
 import yaml
 
+from organize_gui.fsutil import atomic_write_text
+
+#: Shown when no usable ``organize`` engine exists (GUI runs and launchd).
+ENGINE_NOT_FOUND_MESSAGE = (
+    "`organize` CLI를 찾을 수 없습니다.\n"
+    "Homebrew 설치라면 `brew reinstall organize-gui`로 번들 엔진을 복구하거나,\n"
+    "설정 / 정보 → 엔진 / 실행 파일 경로에서 직접 지정해 주세요.\n"
+    "설치 예시: uv tool install organize-tool  또는  pip install organize-tool"
+)
+
 
 COMMON_FILTERS: list[tuple[str, str, Any]] = [
     ("extension", "파일 확장자 (예: pdf, dmg, jpg)", ["pdf"]),
@@ -225,15 +235,8 @@ def save_config(path: Path, data: dict[str, Any], create_backup: bool = True) ->
         backup_path = path.with_suffix(path.suffix + ".bak")
         shutil.copy2(path, backup_path)
 
-    rendered = dump_yaml(data)
-    # Atomic write: write a sibling temp file, then os.replace so readers
-    # never observe a half-written config.yaml after a crash or power loss.
-    tmp_path = path.with_name(path.name + ".tmp")
-    try:
-        tmp_path.write_text(rendered, encoding="utf-8")
-        os.replace(tmp_path, path)
-    finally:
-        tmp_path.unlink(missing_ok=True)
+    # Atomic write so readers never observe a half-written config.yaml.
+    atomic_write_text(path, dump_yaml(data))
     return backup_path
 
 
@@ -269,12 +272,7 @@ def run_organize_command(action: str, config_path: Path) -> CommandResult:
             ok=False,
             returncode=127,
             stdout="",
-            stderr=(
-                "`organize` CLI를 찾을 수 없습니다.\n"
-                "Homebrew 설치라면 `brew reinstall organize-gui`로 번들 엔진을 복구하거나,\n"
-                "설정 / 정보 → 엔진 / 실행 파일 경로에서 직접 지정해 주세요.\n"
-                "설치 예시: uv tool install organize-tool  또는  pip install organize-tool"
-            ),
+            stderr=ENGINE_NOT_FOUND_MESSAGE,
             command=["organize", action, str(config_path)],
         )
 

@@ -9,7 +9,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from organize_gui.config import find_organize_binary
+from organize_gui.config import ENGINE_NOT_FOUND_MESSAGE, find_organize_binary
+from organize_gui.fsutil import atomic_write_bytes
 
 AGENT_LABEL = "dev.organizegui.organize"
 LEGACY_AGENT_LABEL = "dev.otui.organize"  # pre-rename label; cleaned up on install
@@ -173,30 +174,28 @@ def load_launchd_schedule(plist_path: Path = DEFAULT_PLIST_PATH) -> LaunchdSched
 
 def write_plist_atomic(plist_path: Path, payload: dict[str, Any]) -> None:
     """Write a plist file atomically so launchd never sees a partial file."""
-    plist_path.parent.mkdir(parents=True, exist_ok=True)
-    tmp_path = plist_path.with_name(plist_path.name + ".tmp")
-    try:
-        with tmp_path.open("wb") as fp:
-            plistlib.dump(payload, fp)
-        os.replace(tmp_path, plist_path)
-    finally:
-        tmp_path.unlink(missing_ok=True)
+    atomic_write_bytes(plist_path, plistlib.dumps(payload))
 
 
 def _gui_domain() -> str:
     return f"gui/{os.getuid()}"
 
 
+def _launchctl(*args: str, timeout: float = 10) -> subprocess.CompletedProcess[str]:
+    """Run ``launchctl <args>`` capturing output; never raises on a non-zero exit."""
+    return subprocess.run(
+        ["launchctl", *args],
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+        check=False,
+    )
+
+
 def is_launchd_loaded(label: str = AGENT_LABEL) -> bool:
     """Check whether the LaunchAgent is currently loaded in macOS launchd."""
     try:
-        proc = subprocess.run(
-            ["launchctl", "print", f"{_gui_domain()}/{label}"],
-            capture_output=True,
-            text=True,
-            timeout=5,
-            check=False,
-        )
+        proc = _launchctl("print", f"{_gui_domain()}/{label}", timeout=5)
         return proc.returncode == 0
     except OSError:
         return False
@@ -210,13 +209,7 @@ def _remove_legacy_agent() -> None:
     unavailable, and none of that may prevent registering the new label.
     """
     try:
-        subprocess.run(
-            ["launchctl", "bootout", f"{_gui_domain()}/{LEGACY_AGENT_LABEL}"],
-            capture_output=True,
-            text=True,
-            timeout=10,
-            check=False,
-        )
+        _launchctl("bootout", f"{_gui_domain()}/{LEGACY_AGENT_LABEL}")
     except Exception:  # noqa: BLE001 — cleanup must never block registration
         pass
     try:
@@ -237,11 +230,7 @@ def install_launchd_schedule(
     if not organize_bin:
         return ScheduleActionResult(
             ok=False,
-            message=(
-                "`organize` CLI를 찾을 수 없습니다. Homebrew 번들 엔진이 손상되었다면 "
-                "`brew reinstall organize-gui`로 복구하거나, "
-                "설정 / 정보 → 엔진 / 실행 파일 경로에서 직접 지정해 주세요."
-            ),
+            message=ENGINE_NOT_FOUND_MESSAGE,
         )
 
     LOG_STDOUT_PATH.parent.mkdir(parents=True, exist_ok=True)
@@ -250,21 +239,9 @@ def install_launchd_schedule(
 
     domain = _gui_domain()
     # Unload existing registration if present (ignore errors if not loaded yet).
-    subprocess.run(
-        ["launchctl", "bootout", f"{domain}/{label}"],
-        capture_output=True,
-        text=True,
-        timeout=10,
-        check=False,
-    )
+    _launchctl("bootout", f"{domain}/{label}")
 
-    proc = subprocess.run(
-        ["launchctl", "bootstrap", domain, str(plist_path)],
-        capture_output=True,
-        text=True,
-        timeout=10,
-        check=False,
-    )
+    proc = _launchctl("bootstrap", domain, str(plist_path))
     if proc.returncode != 0:
         err = (proc.stderr or proc.stdout).strip() or f"exit code {proc.returncode}"
         return ScheduleActionResult(
@@ -284,13 +261,7 @@ def uninstall_launchd_schedule(
 ) -> ScheduleActionResult:
     """Unload and remove the LaunchAgent plist."""
     domain = _gui_domain()
-    subprocess.run(
-        ["launchctl", "bootout", f"{domain}/{label}"],
-        capture_output=True,
-        text=True,
-        timeout=10,
-        check=False,
-    )
+    _launchctl("bootout", f"{domain}/{label}")
     plist_path.unlink(missing_ok=True)
     return ScheduleActionResult(ok=True, message="macOS launchd 자동 실행을 해제했습니다.")
 
