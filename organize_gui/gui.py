@@ -610,6 +610,11 @@ class OrganizeGUI(tk.Tk):
             return True
 
         rule = self.rules[self.selected_index]
+        before = copy.deepcopy(rule)
+        # Defaults the form always writes back; filling them is not an edit.
+        before.setdefault("subfolders", False)
+        before.setdefault("targets", "files")
+        before.setdefault("filter_mode", "all")
         rule["name"] = self.var_name.get().strip() or f"Rule #{self.selected_index + 1}"
         rule["enabled"] = bool(self.var_enabled.get())
         rule["subfolders"] = bool(self.var_subfolders.get())
@@ -649,8 +654,11 @@ class OrganizeGUI(tk.Tk):
 
         rule["filters"] = filters_val
         rule["actions"] = actions_val
-        self._set_dirty(True)
-        self._refresh_rule_list()
+        # Switching tabs or rules syncs the form too; only a real edit should
+        # mark the file unsaved (and trigger the quit/auto-save prompts).
+        if rule != before:
+            self._set_dirty(True)
+            self._refresh_rule_list()
         return True
 
     def _on_rule_select(self, _event: Any = None) -> None:
