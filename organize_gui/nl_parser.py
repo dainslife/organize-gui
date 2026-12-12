@@ -323,7 +323,9 @@ def parse_local_nl(prompt: str) -> ParseResult:
 
     # 5. Filename / Screenshot / Duplicate / Empty / PDF content
     if any(k in lower for k in ("스크린샷", "screenshot")):
-        filters.append({"name": {"contains": "Screenshot"}})
+        # macOS names screenshots by system language (Screenshot / Korean form).
+        # The second escape is the NFD form some Korean names are stored in.
+        filters.append({"name": {"contains": ["Screenshot", "\uc2a4\ud06c\ub9b0\uc0f7", "\u1109\u1173\u110f\u1173\u1105\u1175\u11ab\u1109\u1163\u11ba"]}})
     else:
         quoted = re.search(r"['\"]([^'\"]+)['\"]", text)
         if quoted and any(k in text for k in ("포함", "시작", "끝", "이름")):
