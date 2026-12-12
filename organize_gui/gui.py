@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import copy
+import queue
 import threading
 import tkinter as tk
 import webbrowser
+from functools import partial
 from pathlib import Path
 from tkinter import filedialog, messagebox, scrolledtext, ttk
-from typing import Any
+from typing import Any, Callable
 
 import yaml
 
@@ -16,6 +18,7 @@ from organize_gui import __version__
 
 from organize_gui.config import (
     COMMON_ACTIONS,
+    CommandResult,
     COMMON_FILTERS,
     dump_yaml,
     load_config,
@@ -62,6 +65,9 @@ from organize_gui.scheduler_launchd import (
     read_schedule_logs,
     uninstall_launchd_schedule,
 )
+
+#: How often the Tk thread checks for a finished background job.
+BACKGROUND_POLL_MS = 50
 
 RECIPE_TEMPLATES: list[tuple[str, dict[str, Any]]] = [
     (
@@ -869,11 +875,46 @@ class OrganizeGUI(tk.Tk):
         self._set_cmd_buttons_state(tk.DISABLED)
         self._write_console(tr(self.lang, "cmd_running"), title=tr(self.lang, "cmd_running_title", action=action))
 
+        def on_done(result: CommandResult | None, error: BaseException | None) -> None:
+            if error is not None or result is None:
+                result = CommandResult(
+                    ok=False, returncode=1, stdout="", stderr=str(error), command=["organize", action]
+                )
+            self._on_organize_done(action, result)
+
+        self._run_in_background(partial(run_organize_command, action, self.config_path), on_done)
+
+    def _run_in_background(
+        self,
+        job: Callable[[], Any],
+        on_done: Callable[[Any, BaseException | None], None],
+    ) -> None:
+        """Run ``job`` in a worker thread and call ``on_done`` on the Tk thread.
+
+        Tk is only safe to touch from the main thread (calling ``after()`` from a
+        worker is silently dropped by non-threaded Tcl builds, which left the
+        buttons disabled forever). The worker only puts its outcome on a queue;
+        the main thread polls it. Any exception from ``job`` reaches ``on_done``
+        so the UI is always re-enabled.
+        """
+        outcome: queue.Queue[tuple[Any, BaseException | None]] = queue.Queue(maxsize=1)
+
         def worker() -> None:
-            result = run_organize_command(action, self.config_path)
-            self.after(0, lambda: self._on_organize_done(action, result))
+            try:
+                outcome.put((job(), None))
+            except BaseException as exc:  # noqa: BLE001 — must always report back
+                outcome.put((None, exc))
+
+        def poll() -> None:
+            try:
+                value, error = outcome.get_nowait()
+            except queue.Empty:
+                self.after(BACKGROUND_POLL_MS, poll)
+                return
+            on_done(value, error)
 
         threading.Thread(target=worker, daemon=True).start()
+        self.after(BACKGROUND_POLL_MS, poll)
 
     def _on_organize_done(self, action: str, result: Any) -> None:
         self._running_cmd = False
@@ -910,38 +951,24 @@ class OrganizeGUI(tk.Tk):
             return
 
         use_llm = self.var_nl_mode.get().startswith("LLM")
-        if not use_llm:
-            # Run in a worker thread too: the local parser cross-checks with an
-            # `organize check` subprocess, which must not block the UI thread.
-            self._running_cmd = True
-            self.btn_nl_go.configure(state=tk.DISABLED)
-            self._write_console(tr(self.lang, "nl_local_running"), title=tr(self.lang, "nl_running_title"))
-
-            def worker() -> None:
-                try:
-                    res = parse_local_nl(prompt)
-                    self.after(0, lambda: self._on_nl_done(res, None))
-                except Exception as exc:
-                    self.after(0, lambda e=exc: self._on_nl_done(None, e, tr(self.lang, "err_local_title")))
-
-            threading.Thread(target=worker, daemon=True).start()
-            return
-
         self._running_cmd = True
         self.btn_nl_go.configure(state=tk.DISABLED)
-        self._write_console(
-            tr(self.lang, "nl_llm_running", provider=self.llm_settings.provider, model=self.llm_settings.model),
-            title=tr(self.lang, "nl_running_title"),
-        )
+        # Both paths run off the UI thread: the local parser cross-checks with
+        # an `organize check` subprocess and the LLM path does network I/O.
+        if use_llm:
+            settings = self.llm_settings
+            self._write_console(
+                tr(self.lang, "nl_llm_running", provider=settings.provider, model=settings.model),
+                title=tr(self.lang, "nl_running_title"),
+            )
+            job: Callable[[], Any] = partial(generate_with_llm, prompt, settings)
+            error_title = None
+        else:
+            self._write_console(tr(self.lang, "nl_local_running"), title=tr(self.lang, "nl_running_title"))
+            job = partial(parse_local_nl, prompt)
+            error_title = tr(self.lang, "err_local_title")
 
-        def worker() -> None:
-            try:
-                res = generate_with_llm(prompt, self.llm_settings)
-                self.after(0, lambda: self._on_nl_done(res, None))
-            except Exception as exc:
-                self.after(0, lambda e=exc: self._on_nl_done(None, e))
-
-        threading.Thread(target=worker, daemon=True).start()
+        self._run_in_background(job, lambda res, err: self._on_nl_done(res, err, error_title))
 
     def _on_nl_done(self, result: Any, error: Exception | None, error_title: str | None = None) -> None:
         self._running_cmd = False
