@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from organize_gui.config import ENGINE_NOT_FOUND_MESSAGE, find_organize_binary
-from organize_gui.fsutil import atomic_write_bytes
+from organize_gui.fsutil import atomic_write_bytes, contract_home, read_tail
 
 AGENT_LABEL = "dev.organizegui.organize"
 LEGACY_AGENT_LABEL = "dev.otui.organize"  # pre-rename label; cleaned up on install
@@ -146,17 +146,23 @@ def load_launchd_schedule(plist_path: Path = DEFAULT_PLIST_PATH) -> LaunchdSched
     except Exception:
         return LaunchdSchedule(enabled=False)
 
+    if not isinstance(data, dict):
+        return LaunchdSchedule(enabled=False)
+    try:
+        return _schedule_from_plist(data)
+    except (TypeError, ValueError):
+        # Hand-edited plist with e.g. Hour: "nine" — show defaults, don't crash.
+        return LaunchdSchedule(enabled=True, run_at_load=bool(data.get("RunAtLoad", False)))
+
+
+def _schedule_from_plist(data: dict[str, Any]) -> LaunchdSchedule:
     sched = LaunchdSchedule(
         enabled=True,
         run_at_load=bool(data.get("RunAtLoad", False)),
     )
     if "WatchPaths" in data and isinstance(data["WatchPaths"], list):
-        home = str(Path.home())
         sched.mode = "watch"
-        sched.watch_paths = [
-            "~" + p[len(home) :] if isinstance(p, str) and p.startswith(home) else str(p)
-            for p in data["WatchPaths"]
-        ]
+        sched.watch_paths = [contract_home(str(p)) for p in data["WatchPaths"]]
     elif "StartCalendarInterval" in data and isinstance(data["StartCalendarInterval"], dict):
         cal = data["StartCalendarInterval"]
         sched.hour = int(cal.get("Hour", 9))
@@ -182,23 +188,24 @@ def _gui_domain() -> str:
 
 
 def _launchctl(*args: str, timeout: float = 10) -> subprocess.CompletedProcess[str]:
-    """Run ``launchctl <args>`` capturing output; never raises on a non-zero exit."""
-    return subprocess.run(
-        ["launchctl", *args],
-        capture_output=True,
-        text=True,
-        timeout=timeout,
-        check=False,
-    )
+    """Run ``launchctl <args>`` capturing output. Never raises.
+
+    A missing ``launchctl`` (not macOS) or a hung call is reported as a failed
+    process (exit 127 / 124) so callers show a message instead of an uncaught
+    exception in a Tk callback.
+    """
+    cmd = ["launchctl", *args]
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, check=False)
+    except subprocess.TimeoutExpired:
+        return subprocess.CompletedProcess(cmd, 124, "", f"launchctl timed out after {timeout:g}s")
+    except OSError as exc:
+        return subprocess.CompletedProcess(cmd, 127, "", str(exc))
 
 
 def is_launchd_loaded(label: str = AGENT_LABEL) -> bool:
     """Check whether the LaunchAgent is currently loaded in macOS launchd."""
-    try:
-        proc = _launchctl("print", f"{_gui_domain()}/{label}", timeout=5)
-        return proc.returncode == 0
-    except OSError:
-        return False
+    return _launchctl("print", f"{_gui_domain()}/{label}", timeout=5).returncode == 0
 
 
 def _remove_legacy_agent() -> None:
@@ -271,9 +278,10 @@ def read_schedule_logs(max_chars: int = 8000) -> str:
     parts: list[str] = []
     for title, path in (("표준 출력 (organize-gui-schedule.log)", LOG_STDOUT_PATH), ("오류 출력 (organize-gui-schedule.err.log)", LOG_STDERR_PATH)):
         if path.exists():
-            text = path.read_text(encoding="utf-8", errors="replace").strip()
+            half = max_chars // 2
+            text = read_tail(path, half + 1).strip()
             if text:
-                if len(text) > max_chars // 2:
-                    text = "...(생략)...\n" + text[-(max_chars // 2) :]
+                if len(text) > half:
+                    text = "...(생략)...\n" + text[-half:]
                 parts.append(f"=== {title} ===\n{text}")
     return "\n\n".join(parts) if parts else "아직 기록된 자동 실행 로그가 없습니다."

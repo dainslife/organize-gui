@@ -24,6 +24,7 @@ from organize_gui.config import (
     run_organize_command,
     save_config,
 )
+from organize_gui.fsutil import contract_home
 from organize_gui.engine import (
     EngineInfo,
     EngineSource,
@@ -694,9 +695,7 @@ class OrganizeGUI(tk.Tk):
         folder = filedialog.askdirectory(title=tr(self.lang, "dlg_pick_folder"))
         if not folder:
             return
-        home = str(Path.home())
-        if folder.startswith(home):
-            folder = "~" + folder[len(home) :]
+        folder = contract_home(folder)
         existing = self.txt_locations.get("1.0", tk.END).strip()
         new_text = f"{existing}\n{folder}" if existing else folder
         self.txt_locations.delete("1.0", tk.END)
