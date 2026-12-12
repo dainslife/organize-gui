@@ -64,6 +64,13 @@ VALID_ACTIONS: set[str] = {
 PARAMETERLESS_FILTERS: set[str] = {"duplicate", "empty"}
 PARAMETERLESS_ACTIONS: set[str] = {"trash", "delete"}
 
+#: Items that run arbitrary code when organize executes the rule. A rule that
+#: came from an LLM (or a pasted snippet) must never carry these silently.
+CODE_EXECUTING_ACTIONS: set[str] = {"shell", "python"}
+CODE_EXECUTING_FILTERS: set[str] = {"python"}
+#: Actions that remove files from where the user expects them.
+DESTRUCTIVE_ACTIONS: set[str] = {"delete", "trash"}
+
 DEPRECATED_FILTER_MAP: dict[str, str] = {
     "filename": "name",
     "filesize": "size",
@@ -241,6 +248,8 @@ def sanitize_and_validate_rule(raw_yaml_or_dict: str | dict[str, Any]) -> tuple[
             errors.append(f"잘못된 액션 항목 형식입니다: {item!r}")
     rule["actions"] = clean_actions
 
+    warnings.extend(safety_warnings(rule))
+
     # Check deprecated placeholder usage
     rendered = yaml.safe_dump(rule, allow_unicode=True)
     if "{basedir}" in rendered:
@@ -249,6 +258,40 @@ def sanitize_and_validate_rule(raw_yaml_or_dict: str | dict[str, Any]) -> tuple[
         warnings.append("'{now}'는 v3에서 '{now()}'로 사용해야 합니다.")
 
     return rule, warnings, errors
+
+
+def _item_name(item: Any) -> str | None:
+    if isinstance(item, str):
+        return item
+    if isinstance(item, dict) and len(item) == 1:
+        return str(next(iter(item)))
+    return None
+
+
+def safety_warnings(rule: dict[str, Any]) -> list[str]:
+    """Plain-language warnings for rules that run code or remove files.
+
+    These are not errors (the user may want them), but the GUI shows harness
+    warnings right after a rule is generated, before anything is saved or run.
+    """
+    out: list[str] = []
+    actions = {_item_name(a) for a in rule.get("actions") or []} - {None}
+    filters = [f for f in rule.get("filters") or [] if _item_name(f)]
+    filter_names = {_item_name(f) for f in filters}
+
+    for name in sorted(actions & CODE_EXECUTING_ACTIONS):
+        out.append(
+            f"⚠️ '{name}' 액션은 실행 시 임의의 명령/코드를 실행합니다. 내용을 직접 확인한 뒤에만 실행하세요."
+        )
+    for name in sorted(filter_names & CODE_EXECUTING_FILTERS):
+        out.append(f"⚠️ '{name}' 필터는 매칭할 때 임의의 Python 코드를 실행합니다. 내용을 직접 확인하세요.")
+    if "delete" in actions:
+        out.append("⚠️ 'delete'는 휴지통을 거치지 않는 영구 삭제입니다. 되돌릴 수 없습니다.")
+    if actions & DESTRUCTIVE_ACTIONS and not filters:
+        out.append(
+            "⚠️ 필터가 없어 대상 폴더의 모든 항목이 삭제/휴지통 대상이 됩니다. 먼저 시뮬레이션으로 확인하세요."
+        )
+    return out
 
 
 def validate_with_organize_cli(rule: dict[str, Any]) -> str | None:

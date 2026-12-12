@@ -112,6 +112,11 @@ KNOWN_EXTENSIONS: set[str] = {
     "crdownload", "download", "part",
 }
 
+#: Extensions that are also ordinary English words ("download folder",
+#: "part of"). They only count when written with a dot
+#: (".download", ".part") so a sentence never silently narrows a rule.
+AMBIGUOUS_EXTENSION_WORDS: frozenset[str] = frozenset({"download", "part"})
+
 
 @dataclass
 class LLMSettings:
@@ -184,6 +189,24 @@ def _is_valid_abs_path(candidate: str) -> bool:
     return not all(seg.isdigit() for seg in segments)
 
 
+# "7일", "7 days", "7d". The Korean form is matched without a trailing \b so
+# that "7일이 지난" / "7일된" work: a Korean particle right after 일 is a word
+# character, and requiring \b there silently dropped the age filter, turning
+# "delete zips older than 7 days" into "delete every zip".
+_DAY_COUNT_RE = re.compile(r"(\d+)\s*(?:일|days?\b|d\b)")
+# A preceding "<n>월" means a calendar date ("12월 7일"), not an age.
+_CALENDAR_MONTH_BEFORE_RE = re.compile(r"\d+\s*월\s*$")
+
+
+def _find_day_count(lower: str) -> int | None:
+    """Return the first ``<n>일`` / ``<n> days`` age in ``lower`` (or None)."""
+    for match in _DAY_COUNT_RE.finditer(lower):
+        if _CALENDAR_MONTH_BEFORE_RE.search(lower[: match.start()]):
+            continue
+        return int(match.group(1))
+    return None
+
+
 def parse_local_nl(prompt: str) -> ParseResult:
     """
     Cal366-style deterministic Korean/English natural-language parser.
@@ -244,9 +267,15 @@ def parse_local_nl(prompt: str) -> ParseResult:
 
     # 2. Extensions
     found_exts: list[str] = []
-    for token in re.findall(r"\.?([a-zA-Z0-9]{2,10})", lower):
-        if token in KNOWN_EXTENSIONS and token not in found_exts:
-            found_exts.append(token)
+    # The destination folder name is not an extension hint ("~/Archive/zip로
+    # 이동" must not add a zip filter). Source paths stay: "~/Downloads/*.pdf".
+    ext_text = lower.replace(matched_dest.lower(), " ") if matched_dest else lower
+    for dot, token in re.findall(r"(?<![a-z0-9])(\.?)([a-z0-9]{2,10})(?![a-z0-9])", ext_text):
+        if token not in KNOWN_EXTENSIONS or token in found_exts:
+            continue
+        if token in AMBIGUOUS_EXTENSION_WORDS and not dot:
+            continue
+        found_exts.append(token)
     if "압축" in text and not any(e in found_exts for e in ("zip", "tar", "gz", "7z")):
         found_exts.extend(["zip", "tar", "gz", "7z"])
     if "이미지" in text and not any(e in found_exts for e in ("png", "jpg", "jpeg")):
@@ -262,13 +291,13 @@ def parse_local_nl(prompt: str) -> ParseResult:
     age_hours: int | None = None
     mode = "newer" if any(k in lower for k in ("이내", "최근", "newer", "within")) else "older"
 
-    m_day = re.search(r"(\d+)\s*(?:일|days?|d)\b", lower)
+    m_day = _find_day_count(lower)
     m_week = re.search(r"(\d+)\s*(?:주|주일|weeks?)", lower)
     m_month = re.search(r"(\d+)\s*(?:개월|달|months?)", lower)
     m_hour = re.search(r"(\d+)\s*(?:시간|hours?)", lower)
 
-    if m_day:
-        age_days = int(m_day.group(1))
+    if m_day is not None:
+        age_days = m_day
     elif m_week:
         age_days = int(m_week.group(1)) * 7
     elif m_month:
@@ -414,6 +443,25 @@ def _http_post_json(url: str, headers: dict[str, str], payload: dict[str, Any]) 
         raise RuntimeError(f"LLM API 연결 실패: {exc.reason}") from exc
 
 
+def _reply_text(data: Any, *path: str | int) -> str:
+    """Pull the reply text out of a provider response.
+
+    A safety block, an empty ``choices`` list, or a proxy's error JSON used to
+    surface as a bare ``KeyError: 'candidates'``. Report it as a readable
+    error that includes the start of the response instead.
+    """
+    node = data
+    try:
+        for key in path:
+            node = node[key]
+    except (KeyError, IndexError, TypeError):
+        node = None
+    if not isinstance(node, str) or not node.strip():
+        snippet = json.dumps(data, ensure_ascii=False)[:400] if data is not None else "null"
+        raise RuntimeError(f"LLM 응답에 텍스트가 없습니다 (차단되었거나 형식이 다름): {snippet}")
+    return node
+
+
 def _call_llm_provider(settings: LLMSettings, messages: list[dict[str, str]]) -> str:
     provider = settings.provider
     meta = PROVIDER_CATALOG.get(provider)
@@ -446,7 +494,7 @@ def _call_llm_provider(settings: LLMSettings, messages: list[dict[str, str]]) ->
             "generationConfig": {"temperature": 0.1},
         }
         data = _http_post_json(url, headers, payload)
-        return data["candidates"][0]["content"]["parts"][0]["text"]
+        return _reply_text(data, "candidates", 0, "content", "parts", 0, "text")
 
     if provider in OPENAI_COMPATIBLE_PROVIDERS:
         url = _join_endpoint(base, "/chat/completions")
@@ -464,7 +512,7 @@ def _call_llm_provider(settings: LLMSettings, messages: list[dict[str, str]]) ->
             "messages": messages,
         }
         data = _http_post_json(url, headers, payload)
-        return data["choices"][0]["message"]["content"]
+        return _reply_text(data, "choices", 0, "message", "content")
 
     if provider == "anthropic":
         url = _join_endpoint(base, "/messages")
@@ -481,7 +529,7 @@ def _call_llm_provider(settings: LLMSettings, messages: list[dict[str, str]]) ->
             "messages": user_msgs,
         }
         data = _http_post_json(url, headers, payload)
-        return data["content"][0]["text"]
+        return _reply_text(data, "content", 0, "text")
 
     raise ValueError(f"지원하지 않는 LLM 제공자입니다: {provider}")
 
