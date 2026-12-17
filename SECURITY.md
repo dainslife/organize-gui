@@ -15,10 +15,12 @@ Please include: affected version/commit, reproduction steps, and impact. You can
 
 ## Scope
 
-- `organize_gui` package code, `scripts/build_app.py`, and the macOS bundle launcher.
+- `organize_gui` package code, the external `organize-harness` dependency (`packages/organize-harness`), `scripts/build_app.py`, and the macOS bundle launcher.
 - Out of scope: the upstream [`organize` tool](https://github.com/tfeldmann/organize) (report there), and issues requiring a malicious local user (the app stores API keys at `~/.config/organize-gui/settings.json` with `chmod 600`; a local attacker with your user privileges can read them regardless).
 
 ## Notes
 
 - LLM API keys are stored locally only (never in this repository) and sent to the configured LLM provider over HTTPS.
+- The built-in harness is pinned by SHA-256 in `organize_gui/harness_manifest.json`; a mismatch is rejected. This detects accidental or third-party tampering of the installed/bundled harness package, but it is **not** a cryptographic code signature: an attacker who can modify both the app code and its manifest, or who can replace the app bundle entirely, is outside this control (use a signed/notarized release for that threat model).
+- A user-authored harness selected in LLM settings is executed in-process as trusted local Python code and is intentionally not covered by the built-in hash pin. The 3-step fat-finger warning uses the verified built-in harness regardless of the selected generator harness.
 - Secret scanning and push protection are enabled on this public repository; commit history was also audited manually before publication (no secrets or personal data found).

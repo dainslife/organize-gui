@@ -7,21 +7,25 @@
 - **핵심 설계 원칙**
   - 외부 GUI 프레임워크나 LLM SDK 의존성 없이 **Python 표준 라이브러리(`tkinter`, `curses`, `urllib`, `plistlib`, `zlib`) + `PyYAML`**만으로 동작해야 합니다.
   - 기본 실행 모드(`organize-gui` / `python3 -m organize_gui` / `Organize GUI.app`)는 항상 **네이티브 GUI**입니다. (터미널 TUI는 0.8.4에서 제거됨)
-  - LLM이 생성한 YAML은 반드시 `organize_gui/harness.py`의 `sanitize_and_validate_rule()`을 통과해야 하며, `organize` v1/v2 구버전 키(`folders`, `filename`, `filesize`, `{trash: true}` 등)는 v3 문법으로 자동 보정하거나 차단합니다.
+  - LLM이 생성한 YAML은 반드시 외부 의존성 `organize-harness`(`packages/organize-harness`)의 `sanitize_and_validate_rule()`을 통과해야 하며, `organize` v1/v2 구버전 키(`folders`, `filename`, `filesize`, `{trash: true}` 등)는 v3 문법으로 자동 보정하거나 차단합니다.
 - **모듈 구조**
   - `organize_gui/engine.py`: `organize` 엔진 해석기 — 사용자 지정 경로(`~/.config/organize-gui/engine.json`) → Homebrew/앱 번들 venv(`libexec/bin/organize`) → 시스템 PATH 순으로 탐색하고, `<binary> --version`으로 실행 가능 여부·버전을 검증. 잘못된 사용자 경로는 번들 엔진으로 폴백
   - `organize_gui/rule_selection.py`: 규칙 목록 다중 선택(클릭·⌘/Ctrl·Shift·키보드)과 일괄 복제/삭제/이동 인덱스 변환 순수 로직. Tk 없이 단위 테스트 가능
   - `organize_gui/config.py`: `config.yaml` 경로 탐색, YAML 로드/저장(`.bak` 자동 백업), `check`/`sim`/`run` 서브프로세스 래퍼(선택 규칙은 `--stdin` 스냅샷), v3 필터/액션 프리셋 정의. 실행 파일 탐색은 `engine.py`에 위임
-  - `organize_gui/harness.py`: `organize` v3 문법 화이트리스트(`VALID_RULE_KEYS`, `VALID_FILTERS`, `VALID_ACTIONS`), 개인용 파일 유형 분류표(`CATEGORY_EXTENSIONS`·`CATEGORY_ALIASES`·`EXTENSION_CATEGORIES`, 20개 카테고리·약 490개 확장자), 시스템 프롬프트(`ORGANIZE_V3_SYSTEM_PROMPT` — 분류표 + `GENERATION SAFETY POLICY` 포함), `extension` 필터 정규화/카테고리 확장기, **자동 생성 안전 정책**(`generation_safety_errors`, `GENERATION_BLOCKED_ACTIONS/FILTERS`, `GENERATION_NARROWING_REQUIRED_ACTIONS`, `GENERATION_SAFETY_PROMPT`, `extract_refusal`), 결정론적 검증·자동 보정기, `organize check` 교차 검증. 파일 유형 취향은 `CATEGORY_EXTENSIONS`만 고치면 프롬프트·자동 확장·검증에 함께 반영됨
-  - `organize_gui/nl_parser.py`: Cal366 스타일 오프라인 한/영 자연어 파서(`parse_local_nl`, 명시적으로 입력한 새 확장자 `json`/`html`/`toml`/`blend`/`xcf`/`hwpx`/`odt`/`wps`/`ofd`/`jtd` 등은 인식), 사용자 API 키 기반 LLM 생성기(`generate_with_llm`, 실패 시 하네스 오류 피드백 기반 1회 자동 재시도). **두 생성 경로 모두 결과를 `generation_safety_errors()`로 강제 검사**하며, LLM 응답은 32KB 상한과 `refusal:` 계약(`extract_refusal`)을 먼저 처리함. `~/.config/organize-gui/settings.json`(권한 `600`) 설정 관리
-  - `organize_gui/gui.py`: Tkinter/ttk 네이티브 macOS GUI(상단 툴바, 자연어 규칙 생성 바, LLM 설정 모달, 다중 선택·우클릭 컨텍스트 메뉴 규칙 목록, 선택 범위 시뮬레이션/실행, 규칙 편집기/전체 YAML/한글 사용 매뉴얼 탭, 비동기 실행 콘솔)
+  - `packages/organize-harness/` (`organize_harness` 모듈, 배포명 `organize-harness`): 앱과 독립된 외부 하네스 의존성. `organize` v3 문법 화이트리스트, 파일 유형 분류표(20개 카테고리·약 490개 확장자), 시스템 프롬프트(분류표 + `GENERATION SAFETY POLICY`), `extension` 필터 정규화/카테고리 확장, 자동 생성 안전 정책(`generation_safety_errors`), `refusal:` 계약(`extract_refusal`), 팻핑거 위험 평가(`assess_rule_risk`/`RiskAssessment`)를 제공. 앱 import 없음. 파일 유형 취향은 `CATEGORY_EXTENSIONS`만 고치면 프롬프트·자동 확장·검증에 함께 반영됨
+  - `organize_gui/harness_runtime.py`: 외부 하네스 로더. 내장 하네스는 `organize_gui/harness_manifest.json`의 SHA-256과 일치할 때만 사용(불일치 시 `HarnessIntegrityError`), 사용자 정의 하네스는 `~/.config/organize-gui/harness.json`(`mode: builtin|custom`, `custom_path`, `0600`)으로 명시 선택 시에만 로드. API 버전 1 계약 검증, `assess_rule_risk()`는 항상 검증된 내장 하네스만 사용(무결성 실패 시 fail-closed), `organize check` 교차 검증은 앱 측에 유지. 루트 `organize_harness` 심볼릭 링크는 소스 실행용이며 실제 배포는 `packages/organize-harness` 별도 패키지
+  - `organize_gui/nl_parser.py`: Cal366 스타일 오프라인 한/영 자연어 파서(`parse_local_nl`), 사용자 API 키 기반 LLM 생성기(`generate_with_llm`, 실패 시 하네스 오류 피드백 기반 1회 자동 재시도). **두 생성 경로 모두 활성 하네스(`get_active_harness`)의 `sanitize_and_validate_rule`/`generation_safety_errors`를 통과**해야 하며, LLM 응답은 하네스 `MAX_REPLY_CHARS` 상한과 `refusal:` 계약을 먼저 처리. Gemini/Anthropic 요청의 system 프롬프트는 `messages`의 system 메시지에서 가져와 사용자 정의 하네스 프롬프트도 전달됨. `~/.config/organize-gui/settings.json`(권한 `600`) 설정 관리
+  - `organize_gui/gui.py`: Tkinter/ttk 네이티브 macOS GUI(상단 툴바, 자연어 규칙 생성 바, LLM/하네스 설정 모달, 다중 선택·우클릭 컨텍스트 메뉴 규칙 목록, 선택 범위 시뮬레이션/실행, 규칙 편집기/전체 YAML/한글 사용 매뉴얼 탭, 비동기 실행 콘솔, **팻핑거 3회 경고 가드**). 팻핑거 가드: 규칙 생성(원문 YAML·프리셋·레시피·복제·자동 생성·새 위험 규칙 저장), 실행(전체·선택·우클릭, 시뮬레이션 코드 실행 위험), 자동 실행 등록 시 `askyesno(default=NO)` 3연속 확인. `_acknowledged_danger`는 저장 시 신규 위험 규칙만 판별하는 용도이며 실행/등록은 항상 경고
   - `organize_gui/fsutil.py`: 원자적 파일 쓰기(`atomic_write_text/bytes`, 비밀 파일은 생성 시점부터 `0600`), 홈 경로 축약(`contract_home`), 로그 끝부분 읽기(`read_tail`) 공용 헬퍼
   - `organize_gui/cli.py`, `organize_gui/__main__.py`: CLI 진입점
-  - `scripts/build_app.py`: 순수 Python PNG/ICNS 아이콘 생성 + 자체 번들(`Contents/Resources/app/organize_gui`)을 포함한 `Organize GUI.app` 빌드 스크립트
+  - `scripts/build_app.py`: 순수 Python PNG/ICNS 아이콘 생성 + 자체 번들(`Contents/Resources/app/organize_gui` 및 `organize_harness`)을 포함한 `Organize GUI.app` 빌드 스크립트. 번들된 `organize_harness`가 매니페스트 SHA-256과 다르면 빌드 실패
+  - `scripts/update_harness_integrity.py`: `packages/organize-harness` 변경 후 `organize_gui/harness_manifest.json` 재생성
 - **수정 후 필수 검증 절차**
-  1. `python3 -m unittest discover -s tests -v` (전체 단위 테스트 통과 확인)
-  2. `python3 scripts/build_app.py` (`Organize GUI.app` 번들 최신화 — `Organize GUI.app/Contents/Resources/app/organize_gui`에 소스 코드가 복사되므로 코드 수정 후 반드시 재빌드 필요)
-  3. `plutil -lint "Organize GUI.app/Contents/Info.plist"`
+  1. `python3 -m unittest discover -s tests -v` (전체 단위 테스트 통과 확인; 소스 트리 루트의 `organize_harness` 심볼릭 링크로 별도 설치 없이 실행 가능)
+  2. `packages/organize-harness/organize_harness`를 수정했다면 `python3 scripts/update_harness_integrity.py`로 `organize_gui/harness_manifest.json` 갱신 (의도적 변경 후 매니페스트를 갱신하지 않으면 앱이 무결성 오류로 하네스를 거부함)
+  3. `python3 scripts/build_app.py` (`Organize GUI.app` 번들 최신화 — `Contents/Resources/app/organize_gui`와 `organize_harness`가 복사되므로 코드 수정 후 반드시 재빌드; 번들 하네스 해시도 검증됨)
+  4. `plutil -lint "Organize GUI.app/Contents/Info.plist"`
+  5. (선택) `python3 -m pip install -e packages/organize-harness` — `pip install .`로 앱을 설치하려면 별도 하네스 의존성 설치가 필요. CI `.github/workflows/test.yml`도 로컬 하네스를 editable 설치함
 
 ## [Unreleased]
 
@@ -29,19 +33,32 @@
 - **규칙 목록 다중 선택**: 클릭(단일), `⌘`/`Ctrl`+클릭(토글), `Shift`+클릭(기준 규칙부터 범위), `Cmd/Ctrl+A`(전체 선택), `Esc`/빈 영역 클릭(선택 해제). 하단 ON/OFF·이동·복제·삭제 버튼이 선택 규칙 전체에 적용됩니다
 - **규칙 우클릭 메뉴**: 이 규칙만 검사/시뮬레이션/실행, 이름 변경, 복제, 활성/비활성(다중 선택 시 모두 활성/비활성), 위/아래 이동, 삭제. 다중 선택 안의 규칙을 우클릭하면 선택을 유지하고, 밖의 규칙을 우클릭하면 그 규칙만 선택
 - **선택 범위 시뮬레이션/실행**: 규칙이 선택되면 상단 두 버튼이 `선택된 N개의 시뮬레이션` / `선택된 N개의 실제 실행`으로 바뀌고 선택한 규칙만 `organize --stdin` 스냅샷으로 실행합니다(`config.yaml` 미저장, 저장 전 편집 내용 포함, 실행만 확인 대화상자). 선택이 없으면 `전체 시뮬레이션` / `전체 실제 실행`으로 기존처럼 전체 config를 저장 후 실행합니다
-- **LLM 하네스 파일 유형 분류·확장자 필터 자동 보정**: `organize_gui/harness.py`에 개인용 파일 유형 분류표(20개 카테고리, 약 490개 확장자)를 추가하고 LLM 시스템 프롬프트에 주입.
+- **LLM 하네스 파일 유형 분류·확장자 필터 자동 보정**: `packages/organize-harness`에 개인용 파일 유형 분류표(20개 카테고리, 약 490개 확장자)를 추가하고 LLM 시스템 프롬프트에 주입.
   - 카테고리: `documents`, `spreadsheets`, `presentations`, `ebooks`, `images`, `design`, `3d`, `audio`, `video`, `archives`, `data`, `config`, `web`, `code`, `fonts`, `disk_images_installers`, `email`, `calendars_contacts`, `subtitles`, `temporary`
   - 각국 비주류 문서 포함: 한국 한컴(hwp/hwpx/hwt/hml/gul, cell, show, alz/egg), 일본 Ichitaro(jtd/jtt), 중국 WPS(wps/wpt, et/ett, dps/dpt)·OFD/CAJ/CEB(ofd/caj/ceb), iWork(pages/numbers/key), OpenDocument(odt/ods/odp/odg), WordPerfect/AbiWord/StarOffice(wpd/abw/sxw/sxc/sxi), XPS(xps/oxps), 전자책(epub/mobi/azw/azw3/fb2/djvu/cbz/cbr)
   - 대표 분류: `json`→data+config, `html`→web+code, `csv`/`tsv`→spreadsheets+data, `toml`→config, `blend`→3d, `pptx`→presentations, `xcf`→design, `xlsx`→spreadsheets, `hwp`/`hwpx`→documents
   - `extension` 필터에 카테고리 단어(`documents`, `문서`, `스프레드시트`, `3D` 등)가 오면 실제 확장자 목록으로 자동 확장(중복 제거). 대문자/선행 점/`*.`/`tar.gz`→`gz` 정규화, 쉼표 구분 문자열과 구버전 `extensions`/`file_extensions` 키 자동 변환, 분류표에 없는 확장자는 경고만 남기고 유지, 빈 값·비문자열·공백 포함 값은 검증 오류로 처리해 LLM 1회 재시도를 유도
   - 오프라인 로컬 파서도 명시적으로 입력한 `json`, `html`, `toml`, `blend`, `xcf`, `hwpx`, `odt`, `wps`, `ofd`, `jtd` 등은 확장자로 인식(단어 충돌 우려가 있는 `ai`/`key`/`pages`/`log` 등은 제외)
-- **자동 생성 안전 정책 (부정 사용·사보타주 대비)**: LLM·로컬 파서가 만든 규칙을 편집기에 적용하기 전에 `organize_gui/harness.py`의 `generation_safety_errors()`가 강제 검사. 시스템 프롬프트와 독립적으로 동작하므로 프롬프트 인젝션·모델 오작동으로 우회되지 않음.
+- **자동 생성 안전 정책 (부정 사용·사보타주 대비)**: LLM·로컬 파서가 만든 규칙을 편집기에 적용하기 전에 외부 하네스의 `generation_safety_errors()`가 강제 검사. 시스템 프롬프트와 독립적으로 동작하므로 프롬프트 인젝션·모델 오작동으로 우회되지 않음.
   - 금지 액션: `shell`, `python`, `write`, `symlink`, `hardlink`, 영구 `delete` (자동 생성 삭제는 `trash`만). 금지 필터: `python`.
   - 경로 제한: 사용자 홈 아래 콘텐츠 폴더(`~/Downloads`, `~/Desktop`, `~/Documents`, `~/Pictures`, `~/Music`, `~/Movies`, `~/Public` 및 하위)와 `/Volumes/<드라이브>/<하위>`만 허용. `/`, `~`, `~/Library`, `~/Applications`, `~/.ssh`/`~/.config`/`~/.aws` 등 숨김 폴더, 시스템 폴더, 사용자/볼륨 루트, `..` 이탈, 첫 폴더 와일드카드/플레이스홀더 거부. 이동/복사 대상의 파일 내용 기반 플레이스홀더(`{filecontent...}`, `{regex...}`, `{exif...}`, `{macos_tags}` 등)와 슬래시/`..`가 든 플레이스홀더도 거부(안전한 `{path...}`, `{extension}`, `{created...}`, `{now()...}`, `{counter}`, `{hash}` 등만 허용)
   - `trash`/`rename` 규칙에는 실질적 좁히기 필터 최소 1개 필수. 필터 없음, `name: "*"`, `regex: ".*"`, `not` 전용, `filter_mode: none`, 0일/0바이트, 1년 초과 `newer` 기간, 상한만 있는 `size`(`< 999TB` 등), `hash`, 빈 `macos_tags`/`exif`는 전체 매칭으로 거부. move/copy는 필터 없이도 허용하되 경로 제한은 동일
   - 구조 제한: LLM 원문 응답 32,000자, 필터 32개, 액션 16개, locations 16개
   - 위반 시 LLM은 오류 목록을 피드백받아 1회 자동 수정 후에도 위반이면 `RuntimeError`로 거부(규칙 미적용). LLM이 `refusal: "<사유>"` YAML로 거부하면 재시도 없이 사유를 오류로 표시. 로컬 파서는 `ValueError("로컬 파서 안전 정책 오류: ...")`로 차단
   - 수동 편집기/YAML로 작성한 규칙에는 이 정책을 적용하지 않음(기존 경고-only `safety_warnings()` 유지). 고급 액션·영구 삭제·시스템 경로가 필요하면 수동으로 작성
+- **팻핑거 가드 — 영구 손실·파멸적 결과 3회 팝업 경고**: `organize_harness.assess_rule_risk()`가 수동 규칙·원문 YAML·자동 생성 규칙까지 포함해 위험을 평가하고, GUI가 기본값 '아니오'인 `askyesno` 확인을 3회 연속 표시. 하나라도 취소하면 규칙 생성/실행/등록을 진행하지 않음.
+  - 영구 손실(`permanent_loss`): `delete`, `shell`/`python` 액션, `python` 필터, 모든 `write` 액션, `move`/`copy`/`rename`/`symlink`/`hardlink`의 `on_conflict: overwrite`
+  - 파멸적 결과(`other_catastrophic`): 실질적 좁히기 필터가 없는 `trash`/`delete`/`move`/`copy`/`rename`/`symlink`/`hardlink`(필터 없음, 전체 매칭, `filter_mode: none` 등), 홈 전체·시스템·민감 폴더·볼륨 루트·경로 이탈·문자열/위험 플레이스홀더 대상 위치, 위험 이동/복사/링크 대상지, `symlink`/`hardlink` 생성
+  - 생성 시: 원문 YAML 적용, 필터/액션 프리셋 삽입, 레시피 추가, 규칙 복제, LLM·로컬 생성 결과 적용, 폼에서 새로 위험해진 규칙 저장(기존 로드된 위험 규칙은 저장 시 반복 경고하지 않음; `_acknowledged_danger` 서명)
+  - 사용 시: 전체/선택/우클릭 실제 실행은 위험 평가 시 기존 1회 확인 대신 정확히 3회 경고. 시뮬레이션은 `python` 필터나 `run_in_simulation` 코드가 있을 때만 3회 경고. `check`·안전한 시뮬레이션은 경고 없음
+  - 루틴 등록 시: 자동 실행 스케줄 적용 전 활성화된 위험 규칙이 있으면 3회 경고; 취소 시 `launchd` 등록 안 함
+  - 무결성 실패 시 fail-closed: 내장 하네스를 검증할 수 없으면 모든 규칙을 파멸적 위험으로 간주해 3회 경고
+- **하네스 외부 의존성 분리 & 사용자 정의 하네스**: `organize_gui/harness.py`를 제거하고 `packages/organize-harness`(`organize-harness==1.0.0`, API v1)로 분리. `organize_gui/harness_runtime.py`가 로더/어댑터/무결성 검증/`organize check` 래퍼 담당.
+  - 내장 하네스 무결성: `organize_gui/harness_manifest.json`의 SHA-256(패키지 `*.py` 경로+내용)과 불일치 시 `HarnessIntegrityError`로 사용 거부. `scripts/update_harness_integrity.py`로 의도적 변경 시 재핀
+  - 사용자 정의 하네스: LLM 설정 → '규칙 생성 하네스'에서 `custom` 선택 + Python 파일 경로 지정(`~/.config/organize-gui/harness.json`, `0600`). 모듈이 API v1(`HARNESS_API_VERSION=1`, `SYSTEM_PROMPT`, `MAX_REPLY_CHARS`, `sanitize_and_validate_rule`, `generation_safety_errors`, `extract_refusal`) 또는 `HARNESS` 객체로 구현; 템플릿 `packages/organize-harness/examples/custom_harness.py`. API/로드 오류는 저장 전에 검증해 오류 표시
+  - 사용자 정의 하네스는 신뢰하는 로컬 코드를 실행하는 명시적 opt-in이며 무결성 검증 대상이 아님. 선택해도 팻핑거 가드는 검증된 내장 하네스만 사용하므로 비활성화 불가
+  - 패키징: 루트 `pyproject.toml`에 `organize-harness>=1.0.0,<2` 의존성 추가, `Organize GUI.app` 번들에 `organize_harness` 동봉 및 빌드 시 해시 검증, CI에서 `pip install -e packages/organize-harness` 수행. 소스 트리 루트 `organize_harness` 심볼릭 링크는 개발 편의용
+  - 한계(문서화): SHA-256 핀은 앱 코드와 매니페스트를 함께 임의 수정할 수 있는 로컬 공격자까지 막는 암호학적 코드 서명이 아님(코드 서명/공증으로 강화 가능). 사용자 정의 하네스는 본질적으로 신뢰된 로컬 코드 실행임
 
 ### Fixed
 - **규칙 목록 클릭 하이라이트 불일치**: 클릭 직후 선택 하이라이트가 따라오지 않고 다음 클릭에야 이전 하이라이트가 생기던 문제, 같은 규칙을 반복 클릭해도 하이라이트가 갱신되지 않던 문제 수정. 선택 상태를 GUI가 직접 소유하고 클릭 직후 목록을 다시 그린 뒤 선택을 적용합니다

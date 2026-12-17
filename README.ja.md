@@ -28,9 +28,11 @@
 - **視覚的ルールエディタ & YAML 全体編集**: ルールの `ON/OFF` 切替、並び替え、複製・削除、macOS フォルダ選択ダイアログ、主要フィルター・アクションのワンクリック挿入、`config.yaml` 原文の直接編集に対応しています。
 - **自然言語によるルール生成（ローカル解析 + LLM 構文ハーネス）**:
   - **ローカル解析（オフライン・無料・即時）**: API キー不要で自然言語から `organize` v3 ルールを即座に生成します。
-  - **LLM 生成（任意機能）**: Google Gemini、OpenAI、Anthropic Claude、OpenRouter、OpenCode Go、ローカル Ollama、および OpenAI 互換カスタムエンドポイントに対応。生成された YAML は `organize` v3 構文ハーネス（`organize_gui/harness.py`）が自動検証・補正します。
+  - **LLM 生成（任意機能）**: Google Gemini、OpenAI、Anthropic Claude、OpenRouter、OpenCode Go、ローカル Ollama、および OpenAI 互換カスタムエンドポイントに対応。生成された YAML は別依存パッケージ `organize-harness`（SHA-256 整合性ピン留め）が自動検証・補正します。
   - **ファイル種別分類ハーネス**: 「文書/スプレッドシート/プレゼン資料/画像/デザイン/3D/電子書籍/圧縮/データ/設定/コード」などを一貫した拡張子リストに変換できるよう、20 カテゴリ・約 490 拡張子の分類表をシステムプロンプトに内蔵。`extension` フィルタにカテゴリ語が来た場合は実際の拡張子リストへ自動展開・正規化します。韓国ハンコム(HWP/HWPX/HWT/HML/GUL・CELL・SHOW・ALZ/EGG)、日本 Ichitaro(JTD/JTT)、中国 WPS(WPS/WPT・ET/ETT・DPS/DPT)・OFD/CAJ/CEB、iWork(PAGES/NUMBERS/KEY)、OpenDocument(ODT/ODS/ODP)、WordPerfect/AbiWord/StarOffice、XPS、電子書籍(EPUB/MOBI/AZW3/FB2/DJVU/CBZ/CBR) など各国の非主流文書も含みます。
-  - **自動生成セーフティポリシー（不正利用・サボタージュ対策）**: LLM・ローカル解析が生成したルールは、エディタに適用される前にハーネスが強制検査します。`shell`/`python`/`write`/`symlink`/`hardlink`/永久 `delete` アクションと `python` フィルタを禁止（削除は `trash` のみ）、システムフォルダ・ホーム全体・`~/Library`/`~/.ssh`/`~/.config` などの機密フォルダ・ボリュームルート・パストラバーサル・危険なプレースホルダーを拒否、`trash`/`rename` には実効的な絞り込みフィルタが必須、応答 32KB・フィルタ 32・アクション 16・パス 16 の上限。違反時は LLM へエラーを返して 1 回自動修正し、なお違反なら拒否（`refusal:` 応答は即座に理由を表示）、ローカル解析も同ポリシーで遮断します。手動編集/YAML は従来どおり警告のみです。
+  - **自動生成セーフティポリシー（不正利用・サボタージュ対策）**: LLM・ローカル解析が生成したルールは、エディタに適用される前にハーネスが強制検査します。`shell`/`python`/`write`/`symlink`/`hardlink`/永久 `delete` アクションと `python` フィルタを禁止（削除は `trash` のみ）、システムフォルダ・ホーム全体・`~/Library`/`~/.ssh`/`~/.config` などの機密フォルダ・ボリュームルート・パストラバーサル・危険なプレースホルダーを拒否、`trash`/`rename` には実効的な絞り込みフィルタが必須、応答 32KB・フィルタ 32・アクション 16・パス 16 の上限。違反時は LLM へエラーを返して 1 回自動修正し、なお違反なら拒否（`refusal:` 応答は即座に理由を表示）、ローカル解析も同ポリシーで遮断します。手動編集/YAML にはこの自動生成ポリシーを強制しませんが、別途 **誤操作ガード** が 3 回警告します。
+  - **誤操作ガード — 恒久損失・破滅的結果に 3 回警告**: `delete`、`shell`/`python`（アクション・フィルタ）、`write`、`on_conflict: overwrite`、ファイル内容由来のプレースホルダー先など **元に戻せない損失** と、フィルタなし/全体一致での `trash`・`move`・`copy`・`rename`・リンク、ホーム全体・システム・機密フォルダ・ボリュームルート・パス逸脱という **破滅的結果** を検出します。危険なルールの **作成**（YAML 適用、プリセット/レシピ追加、複製、LLM・ローカル生成、新たに危険になったルールの保存）、**実行**（全体/選択/右クリック。シミュレーションはコード実行の危険がある場合のみ）、**自動実行（ルーティン）登録** の際に、既定値「いいえ」の確認を **3 回連続** 表示し、1 回でもキャンセルすると何も変更しません。
+  - **外部ハーネス依存とユーザー定義ハーネス**: ハーネスは `packages/organize-harness` の独立パッケージ（`organize-harness`）に分離され、アプリは固定 SHA-256 マニフェスト（`organize_gui/harness_manifest.json`）と一致する場合のみ標準ハーネスを使用します。LLM 設定の **ルール生成ハーネス** で、任意に自作 Python ハーネスファイルを選択できます（テンプレート: `packages/organize-harness/examples/custom_harness.py`）。ユーザー定義ハーネスは信頼できるローカルコードを実行する明示的な選択肢で整合性検証の対象外ですが、誤操作ガードは標準ハーネス基準で引き続き動作します。
 - **macOS ネイティブ自動実行スケジューラ（`launchd`）**: `~/Library/LaunchAgents/dev.organizegui.organize.plist` を自動管理し、定期実行（`StartInterval`）、毎日・毎週指定時刻（`StartCalendarInterval`）、フォルダ変更監視（`WatchPaths`）を**アプリ終了中でも待機メモリ 0MB** で実行できます。
 - **アプリ内多言語対応（韓国語・英語・日本語）と内蔵マニュアル**: **設定 / 情報** から表示言語とマニュアルを即時に切り替えられ、GitHub リポジトリ（`https://github.com/dainslife/organize-gui`）へのリンクも備えています。
 - **安全設計**: 保存（`⌘S`）時のアトミック書き込み（`os.replace`）と `config.yaml.bak` 自動バックアップ、`構文チェック` → `シミュレーション` → `実行` の安全なワークフローを提供します。
@@ -62,6 +64,7 @@ pip install "organize-gui[engine]"
 # または既存の organize-tool をそのまま利用
 pip install organize-gui
 ```
+> ソースチェックアウトから直接インストールする場合は、別依存のハーネスを先に `pip install -e packages/organize-harness` でインストールしてください。`python3 scripts/build_app.py` が作る `Organize GUI.app` には `organize_harness` が同梱されます。
 別途インストールしたエンジンは `sys.prefix/bin/organize`、次にシステム PATH の順で検出されます。
 
 ### 3. ソースからのビルドと起動

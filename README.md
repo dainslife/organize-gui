@@ -27,9 +27,11 @@ macOS의 오픈소스 파일 자동화 CLI 도구인 [**tfeldmann/organize**](ht
 - **시각적 규칙 편집기 & 전체 YAML 탭**: 규칙 활성화(`ON/OFF`), 순서 이동, 복제·삭제, macOS 폴더 선택 창(`+ 폴더 선택...`), 자주 쓰는 필터·액션 프리셋 원클릭 삽입, 전체 `config.yaml` 원문 편집을 지원합니다.
 - **자연어 규칙 생성 (Cal366 스타일 로컬 파서 + LLM 문법 하네스)**:
   - **로컬 파서 (오프라인·무료·즉시)**: API 키 없이 한국어/영어 문장으로 `locations`, `filters`, `actions`를 즉시 생성합니다.
-  - **LLM 생성 (선택 기능)**: Google Gemini, OpenAI, Anthropic Claude, OpenRouter, OpenCode Go, 로컬 Ollama 및 OpenAI 호환 커스텀 엔드포인트를 지원합니다. 생성된 YAML은 `organize` v3 문법 하네스(`organize_gui/harness.py`)가 자동 검증·보정합니다.
+  - **LLM 생성 (선택 기능)**: Google Gemini, OpenAI, Anthropic Claude, OpenRouter, OpenCode Go, 로컬 Ollama 및 OpenAI 호환 커스텀 엔드포인트를 지원합니다. 생성된 YAML은 별도 외부 의존성 `organize-harness`(무결성 SHA-256 검증)가 자동 검증·보정합니다.
   - **파일 유형 분류 하네스**: LLM이 "문서/스프레드시트/발표자료/이미지/디자인/3D/전자책/압축/데이터/설정/코드" 같은 카테고리를 일관된 확장자 목록으로 만들도록 20개 카테고리·약 490개 확장자를 시스템 프롬프트에 내장하고, `extension` 필터에 카테고리 단어가 오면 실제 확장자 목록으로 자동 확장·정규화합니다. 한국 한컴(HWP/HWPX/HWT/HML/GUL·CELL·SHOW·ALZ/EGG), 일본 Ichitaro(JTD/JTT), 중국 WPS(WPS/WPT·ET/ETT·DPS/DPT)·OFD/CAJ/CEB, iWork(PAGES/NUMBERS/KEY), OpenDocument(ODT/ODS/ODP), WordPerfect/AbiWord/StarOffice, XPS, 전자책(EPUB/MOBI/AZW3/FB2/DJVU/CBZ/CBR) 등 각국 비주류 문서도 포함합니다.
-  - **자동 생성 안전 정책 (부정 사용·사보타주 대비)**: LLM·로컬 파서가 만든 규칙은 편집기에 적용되기 전에 하네스가 강제 검사합니다. `shell`/`python`/`write`/`symlink`/`hardlink`/영구 `delete` 액션과 `python` 필터 차단(삭제는 `trash`만), 시스템 폴더·홈 전체·민감 폴더(`~/Library`, `~/.ssh`, `~/.config` 등)·볼륨 루트·경로 이탈·안전하지 않은 플레이스홀더 대상 금지, `trash`/`rename` 규칙에는 실질적인 좁히기 필터 필수, 응답 32KB·필터 32·액션 16·경로 16개 제한. 위반 시 LLM은 오류 피드백으로 1회 자동 수정 후에도 위반이면 거부하며(`refusal:` 응답은 즉시 사유 표시), 로컬 파서도 같은 정책으로 차단합니다. 수동 편집/YAML은 기존처럼 경고만 표시합니다.
+  - **자동 생성 안전 정책 (부정 사용·사보타주 대비)**: LLM·로컬 파서가 만든 규칙은 편집기에 적용되기 전에 하네스가 강제 검사합니다. `shell`/`python`/`write`/`symlink`/`hardlink`/영구 `delete` 액션과 `python` 필터 차단(삭제는 `trash`만), 시스템 폴더·홈 전체·민감 폴더(`~/Library`, `~/.ssh`, `~/.config` 등)·볼륨 루트·경로 이탈·안전하지 않은 플레이스홀더 대상 금지, `trash`/`rename` 규칙에는 실질적인 좁히기 필터 필수, 응답 32KB·필터 32·액션 16·경로 16개 제한. 위반 시 LLM은 오류 피드백으로 1회 자동 수정 후에도 위반이면 거부하며(`refusal:` 응답은 즉시 사유 표시), 로컬 파서도 같은 정책으로 차단합니다. 수동 편집/YAML에는 이 자동 생성 정책을 강제하지 않지만, 별도 **팻핑거 가드**가 3회 경고를 표시합니다.
+  - **팻핑거 가드 — 영구 손실·파멸적 결과 3회 경고**: `delete`, `shell`/`python`(액션·필터), `write`, `on_conflict: overwrite`, 파일 내용 기반 플레이스홀더 대상 등 **되돌릴 수 없는 손실**과, 필터 없이/전체 매칭으로 `trash`·`move`·`copy`·`rename`·링크를 하거나 홈 전체·시스템·민감 폴더·볼륨 루트·경로 이탈을 대상으로 하는 **파멸적 결과**를 탐지합니다. 위험 규칙의 **생성**(원문 YAML 적용, 프리셋/레시피 추가, 복제, LLM·로컬 생성, 새 위험 규칙 저장), **실행**(전체/선택/우클릭 실행, 시뮬레이션은 코드 실행 위험이 있을 때), **자동 실행(루틴) 등록** 시 기본값 '아니오'인 확인 팝업을 **3회 연속** 표시하며 하나라도 취소하면 진행하지 않습니다.
+  - **외부 하네스 의존성 & 사용자 정의 하네스**: 하네스는 `packages/organize-harness`의 독립 배포 패키지(`organize-harness`)로 분리되어 있고, 앱은 고정 SHA-256 매니페스트(`organize_gui/harness_manifest.json`)와 일치할 때만 내장 하네스를 사용합니다. LLM 설정 창의 **규칙 생성 하네스**에서 옵션으로 직접 작성한 Python 하네스 파일을 선택할 수 있습니다(템플릿: `packages/organize-harness/examples/custom_harness.py`). 사용자 정의 하네스는 신뢰하는 로컬 코드를 실행하는 명시적 옵션이며 무결성 검증 대상은 아니지만, 팻핑거 가드는 내장 하네스 기준으로 계속 동작합니다.
 - **macOS 네이티브 자동 실행 스케줄러 (`launchd`)**: 상단 **자동 실행** 버튼으로 `~/Library/LaunchAgents/dev.organizegui.organize.plist`를 생성·등록해 주기 실행(`StartInterval`), 매일/매주 예약(`StartCalendarInterval`), 폴더 변경 감지(`WatchPaths`)를 **앱이 꺼져 있을 때도 대기 메모리 0MB**로 실행할 수 있습니다.
 - **앱 내 다국어(한국어/영어/일본어) 및 내장 매뉴얼**: 상단 **설정 / 정보**에서 표시 언어와 내장 사용 매뉴얼 언어를 즉시 전환할 수 있으며, 저장소 링크(`https://github.com/dainslife/organize-gui`)도 바로 열 수 있습니다.
 - **안전 장치**: 저장(`⌘S`) 시 원자적 쓰기(`os.replace`)와 `config.yaml.bak` 자동 백업을 수행하며, `문법 검사(check)` → `시뮬레이션(sim)` → `실제 실행(run)` 흐름을 제공합니다.
@@ -61,6 +63,7 @@ pip install "organize-gui[engine]"
 # 또는 기존 organize-tool을 그대로 사용
 pip install organize-gui
 ```
+> 소스 체크아웃에서 직접 설치할 때는 별도 하네스 의존성을 먼저 설치하세요: `pip install -e packages/organize-harness`. `python3 scripts/build_app.py`로 만드는 `Organize GUI.app`에는 `organize_harness`가 함께 번들됩니다.
 별도로 설치한 `organize`는 활성 venv의 `sys.prefix/bin/organize`에서 먼저 찾고, 없으면 시스템 PATH를 사용합니다.
 
 ### 3. 소스에서 실행 또는 `.app` 빌드

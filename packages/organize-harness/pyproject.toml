@@ -1,0 +1,14 @@
+[build-system]
+requires = ["setuptools>=84.2.1"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "organize-harness"
+version = "1.0.0"
+description = "Standalone organize v3 syntax harness, prompt, taxonomy, and generation safety policy"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["PyYAML>=6.0.4"]
+
+[tool.setuptools.packages.find]
+include = ["organize_harness*"]

@@ -16,12 +16,8 @@ from typing import Any
 from organize_gui import __version__
 from organize_gui.config import migrated_config_path
 from organize_gui.fsutil import atomic_write_text
-from organize_gui.harness import (
-    GENERATION_MAX_REPLY_CHARS,
-    ORGANIZE_V3_SYSTEM_PROMPT,
-    extract_refusal,
-    generation_safety_errors,
-    sanitize_and_validate_rule,
+from organize_gui.harness_runtime import (
+    get_active_harness,
     validate_with_organize_cli,
 )
 
@@ -387,12 +383,13 @@ def parse_local_nl(prompt: str) -> ParseResult:
         "actions": actions,
     }
 
-    clean_rule, warnings, errors = sanitize_and_validate_rule(raw_rule)
+    harness = get_active_harness()
+    clean_rule, warnings, errors = harness.sanitize_and_validate_rule(raw_rule)
     if errors:
         raise ValueError("로컬 파서 검증 오류: " + "; ".join(errors))
     # Auto-generated rules (local parser included) must also pass the hard
     # generation safety policy before touching organize check / the editor.
-    policy_errors = generation_safety_errors(clean_rule)
+    policy_errors = harness.generation_safety_errors(clean_rule)
     if policy_errors:
         raise ValueError("로컬 파서 안전 정책 오류: " + "; ".join(policy_errors))
 
@@ -494,6 +491,10 @@ def _call_llm_provider(settings: LLMSettings, messages: list[dict[str, str]]) ->
             f"{meta['label']} API 키가 설정되지 않았습니다. 상단의 LLM 설정 버튼에서 키를 입력해 주세요."
         )
 
+    system_prompt = next(
+        (m["content"] for m in messages if m.get("role") == "system"), ""
+    )
+
     if provider == "gemini":
         # Send the key via header instead of the URL query string so it never
         # lands in proxy/server access logs.
@@ -506,7 +507,7 @@ def _call_llm_provider(settings: LLMSettings, messages: list[dict[str, str]]) ->
             role = "model" if m["role"] == "assistant" else "user"
             contents.append({"role": role, "parts": [{"text": m["content"]}]})
         payload = {
-            "systemInstruction": {"parts": [{"text": ORGANIZE_V3_SYSTEM_PROMPT}]},
+            "systemInstruction": {"parts": [{"text": system_prompt}]},
             "contents": contents,
             "generationConfig": {"temperature": 0.1},
         }
@@ -542,7 +543,7 @@ def _call_llm_provider(settings: LLMSettings, messages: list[dict[str, str]]) ->
             "model": model,
             "max_tokens": 1024,
             "temperature": 0.1,
-            "system": ORGANIZE_V3_SYSTEM_PROMPT,
+            "system": system_prompt,
             "messages": user_msgs,
         }
         data = _http_post_json(url, headers, payload)
@@ -560,31 +561,32 @@ def generate_with_llm(prompt: str, settings: LLMSettings) -> ParseResult:
     if not text:
         raise ValueError("규칙 설명을 입력해 주세요.")
 
+    harness = get_active_harness()
     messages: list[dict[str, str]] = [
-        {"role": "system", "content": ORGANIZE_V3_SYSTEM_PROMPT},
+        {"role": "system", "content": harness.system_prompt},
         {"role": "user", "content": f"다음 요청을 organize v3 규칙 YAML로 만들어줘:\n{text}"},
     ]
 
     last_errors: list[str] = []
     for attempt in range(2):
         raw_reply = _call_llm_provider(settings, messages)
-        refusal = extract_refusal(raw_reply)
+        refusal = harness.extract_refusal(raw_reply)
         if refusal is not None:
             # The model followed the safety policy's refusal contract; do not
             # retry a refusal into compliance.
             raise RuntimeError(f"자동 생성 안전 정책으로 요청을 거부했습니다: {refusal}")
-        if len(raw_reply) > GENERATION_MAX_REPLY_CHARS:
+        if len(raw_reply) > harness.max_reply_chars:
             rule, warnings = {}, []
             errors = [
-                f"LLM 응답이 너무 큽니다({len(raw_reply)}자, 최대 {GENERATION_MAX_REPLY_CHARS}자). "
+                f"LLM 응답이 너무 큽니다({len(raw_reply)}자, 최대 {harness.max_reply_chars}자). "
                 "하나의 짧은 규칙만 출력하세요."
             ]
         else:
-            rule, warnings, errors = sanitize_and_validate_rule(raw_reply)
+            rule, warnings, errors = harness.sanitize_and_validate_rule(raw_reply)
             if not errors:
                 # Independent of the prompt: reject sabotage-capable output even
                 # if the model was prompt-injected or simply ignored the policy.
-                errors.extend(generation_safety_errors(rule))
+                errors.extend(harness.generation_safety_errors(rule))
         if not errors:
             cli_err = validate_with_organize_cli(rule)
             if cli_err:

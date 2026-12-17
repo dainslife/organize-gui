@@ -12,7 +12,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from organize_gui import nl_parser
-from organize_gui.harness import (
+from organize_harness import (
     GENERATION_BLOCKED_ACTIONS,
     GENERATION_MAX_ACTIONS,
     GENERATION_MAX_FILTERS,

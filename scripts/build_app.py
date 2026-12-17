@@ -19,6 +19,11 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from organize_gui import __version__  # noqa: E402  (single source of truth for the version)
+from organize_gui.harness_runtime import (  # noqa: E402
+    HARNESS_MANIFEST_PATH,
+    compute_harness_digest,
+    load_harness_manifest,
+)
 
 APP_NAME = "Organize GUI"
 APP_BUNDLE = ROOT / f"{APP_NAME}.app"
@@ -151,6 +156,22 @@ def build_app() -> Path:
         bundled_app_dir / "organize_gui",
         ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "*.pyo"),
     )
+
+    # The harness is a separate dependency; ship it as a top-level package next
+    # to organize_gui and verify the bundled copy against the pinned manifest.
+    harness_src = ROOT / "packages" / "organize-harness" / "organize_harness"
+    shutil.copytree(
+        harness_src,
+        bundled_app_dir / "organize_harness",
+        ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "*.pyo"),
+    )
+    manifest = load_harness_manifest(HARNESS_MANIFEST_PATH)
+    bundled_digest = compute_harness_digest(bundled_app_dir / "organize_harness")
+    if bundled_digest != manifest["sha256"]:
+        raise SystemExit(
+            "Bundled organize_harness digest does not match harness_manifest.json; "
+            "run scripts/update_harness_integrity.py after intentional harness changes."
+        )
 
     # Generate AppIcon.icns
     _build_icns(resources_dir / "AppIcon.icns")

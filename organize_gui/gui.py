@@ -30,6 +30,14 @@ from organize_gui.config import (
     save_config,
 )
 from organize_gui.fsutil import contract_home
+from organize_gui.harness_runtime import (
+    HarnessError,
+    HarnessSettings,
+    assess_rule_risk,
+    load_harness,
+    load_harness_settings,
+    save_harness_settings,
+)
 from organize_gui.engine import (
     EngineInfo,
     EngineSource,
@@ -157,6 +165,10 @@ class OrganizeGUI(tk.Tk):
         self._context_rule_index: int | None = None
         self.dirty = not self.file_existed
         self._loading_form = False
+        # Signatures of dangerous rules already acknowledged (loaded config).
+        # Used only to decide whether a save introduced a *new* catastrophic
+        # rule; actual run/schedule always show the 3-step warning.
+        self._acknowledged_danger: set[str] = set()
         self._running_cmd = False
         self.lang = load_language()
         self.llm_settings = load_llm_settings()
@@ -164,6 +176,10 @@ class OrganizeGUI(tk.Tk):
         # shares the same binary. Invalid custom paths fall back gracefully.
         self.engine_resolution = resolve_engine()
         self.engine = self.engine_resolution.engine
+        # Pre-existing dangerous rules are not "newly created" on every save;
+        # use/schedule still warn. If harness verification fails, the risk
+        # helper fails closed and all rules count as dangerous.
+        self._acknowledged_danger = self._danger_signatures(self.data.get("rules", []))
 
         self._setup_style()
         self._build_ui()
@@ -1015,12 +1031,141 @@ class OrganizeGUI(tk.Tk):
         elif current == 0:
             self._load_selected_rule_to_form()
 
-    def _apply_raw_yaml(self) -> bool:
+    # --- fat-finger guard: 3-step warning for irreversible / ruinous rules ---
+
+    def _rule_signature(self, rule: dict[str, Any]) -> str:
+        return yaml.safe_dump(rule, sort_keys=True, allow_unicode=True)
+
+    def _catastrophic_rules(
+        self, rules: list[Any], *, enabled_only: bool = False
+    ) -> list[tuple[dict[str, Any], Any]]:
+        out: list[tuple[dict[str, Any], Any]] = []
+        for rule in rules:
+            if not isinstance(rule, dict):
+                continue
+            if enabled_only and rule.get("enabled", True) is False:
+                continue
+            assessment = assess_rule_risk(rule, home=Path.home())
+            if assessment.catastrophic:
+                out.append((rule, assessment))
+        return out
+
+    def _danger_signatures(self, rules: list[Any]) -> set[str]:
+        return {
+            self._rule_signature(rule)
+            for rule, _assessment in self._catastrophic_rules(rules)
+        }
+
+    def _remember_danger(self, rules: list[Any]) -> None:
+        self._acknowledged_danger.update(self._danger_signatures(rules))
+
+    def _confirm_catastrophic_rules(
+        self,
+        dangerous: list[tuple[dict[str, Any], Any]],
+        context_key: str,
+        *,
+        extra_note: str = "",
+    ) -> bool:
+        """Ask three consecutive No-default warnings; any cancel aborts."""
+        if not dangerous:
+            return True
+        lines: list[str] = []
+        for rule, assessment in dangerous:
+            name = str(rule.get("name") or "Rule")
+            lines.append(f"• {name}")
+            if assessment.permanent_loss:
+                lines.append(tr(self.lang, "danger_permanent_heading"))
+                for code in assessment.permanent_loss:
+                    lines.append("  - " + tr(self.lang, f"danger_reason_{code}"))
+            if assessment.other_catastrophic:
+                lines.append(tr(self.lang, "danger_other_heading"))
+                for code in assessment.other_catastrophic:
+                    lines.append("  - " + tr(self.lang, f"danger_reason_{code}"))
+            lines.append("")
+        if extra_note:
+            lines.append(extra_note)
+        details = "\n".join(lines).rstrip()
+        title = tr(self.lang, "danger_title")
+        context = tr(self.lang, context_key)
+        for step in (1, 2, 3):
+            body = tr(self.lang, "danger_body", context=context, step=step, details=details)
+            if not messagebox.askyesno(
+                title,
+                body,
+                icon=messagebox.WARNING,
+                default=messagebox.NO,
+            ):
+                return False
+        return True
+
+    def _guard_created_rules(self, rules: list[Any]) -> bool:
+        dangerous = self._catastrophic_rules(rules)
+        if not dangerous:
+            return True
+        if not self._confirm_catastrophic_rules(dangerous, "danger_context_create"):
+            return False
+        self._remember_danger([rule for rule, _assessment in dangerous])
+        return True
+
+    def _confirm_for_run(
+        self, rules: list[Any], *, extra_note: str = ""
+    ) -> tuple[bool, bool]:
+        """Returns (allowed, had_danger); had_danger replaces the single confirm."""
+        dangerous = self._catastrophic_rules(rules, enabled_only=True)
+        if not dangerous:
+            return True, False
+        allowed = self._confirm_catastrophic_rules(
+            dangerous, "danger_context_run", extra_note=extra_note
+        )
+        return allowed, True
+
+    def _simulation_hazard_rules(self, rules: list[Any]) -> list[tuple[dict[str, Any], Any]]:
+        """Rules that can execute code or otherwise have side effects in simulate mode."""
+        hazards: list[tuple[dict[str, Any], Any]] = []
+        for rule in rules:
+            if not isinstance(rule, dict) or rule.get("enabled", True) is False:
+                continue
+            assessment = assess_rule_risk(rule, home=Path.home())
+            if "python_filter" in assessment.permanent_loss:
+                hazards.append((rule, assessment))
+                continue
+            for action in rule.get("actions") or []:
+                if not isinstance(action, dict) or len(action) != 1:
+                    continue
+                name, value = next(iter(action.items()))
+                if (
+                    name in {"shell", "python"}
+                    and isinstance(value, dict)
+                    and bool(value.get("run_in_simulation"))
+                ):
+                    hazards.append((rule, assessment))
+                    break
+        return hazards
+
+    def _new_dangerous_rules(self, rules: list[Any]) -> list[tuple[dict[str, Any], Any]]:
+        return [
+            (rule, assessment)
+            for rule, assessment in self._catastrophic_rules(rules)
+            if self._rule_signature(rule) not in self._acknowledged_danger
+        ]
+
+    def _confirm_for_schedule(self, rules: list[Any]) -> bool:
+        dangerous = self._catastrophic_rules(rules, enabled_only=True)
+        if not dangerous:
+            return True
+        return self._confirm_catastrophic_rules(dangerous, "danger_context_schedule")
+
+    def _apply_raw_yaml(self, *, confirm: bool = True) -> bool:
         try:
             parsed = yaml.safe_load(self.txt_raw.get("1.0", tk.END))
             if not isinstance(parsed, dict) or not isinstance(parsed.get("rules"), list):
                 raise ValueError(tr(self.lang, "err_rules_list"))
             parsed["rules"] = [normalize_rule(r) for r in parsed["rules"]]
+            if confirm and not self._guard_created_rules(parsed["rules"]):
+                self._write_console(
+                    tr(self.lang, "danger_cancelled"), title=tr(self.lang, "danger_title")
+                )
+                return False
             self.data = parsed
             if self.rules:
                 primary = min(
@@ -1057,12 +1202,25 @@ class OrganizeGUI(tk.Tk):
             return
         rule = self.rules[self.selected_index]
         entry: Any = name if sample is None else {name: copy.deepcopy(sample)}
+        candidate = copy.deepcopy(rule)
+        candidate.setdefault(field, []).append(copy.deepcopy(entry))
+        if not self._guard_created_rules([candidate]):
+            self._write_console(
+                tr(self.lang, "danger_cancelled"), title=tr(self.lang, "danger_title")
+            )
+            return
         rule.setdefault(field, []).append(entry)
         self._set_dirty(True)
         self._load_selected_rule_to_form()
 
     def _add_recipe_rule(self, template: dict[str, Any]) -> None:
-        self.rules.append(copy.deepcopy(template))
+        candidate = copy.deepcopy(template)
+        if not self._guard_created_rules([candidate]):
+            self._write_console(
+                tr(self.lang, "danger_cancelled"), title=tr(self.lang, "danger_title")
+            )
+            return
+        self.rules.append(candidate)
         new_index = len(self.rules) - 1
         self._apply_selection_state(RuleSelection((new_index,), new_index, new_index))
         self._set_dirty(True)
@@ -1128,6 +1286,11 @@ class OrganizeGUI(tk.Tk):
             cloned = copy.deepcopy(self.rules[index])
             cloned["name"] = f"{cloned.get('name', 'Rule')} (copy)"
             clones.append(cloned)
+        if not self._guard_created_rules(clones):
+            self._write_console(
+                tr(self.lang, "danger_cancelled"), title=tr(self.lang, "danger_title")
+            )
+            return
         for position, cloned in zip(positions, clones):
             self.rules.insert(position, cloned)
         self._apply_selection_state(selection_after_duplicate(copies))
@@ -1206,6 +1369,7 @@ class OrganizeGUI(tk.Tk):
             self.config_path = new_path
             self.data = data
             self.file_existed = existed
+            self._acknowledged_danger = self._danger_signatures(self.rules)
             self._apply_selection_state(
                 RuleSelection((0,), 0, 0) if self.rules else RuleSelection()
             )
@@ -1231,11 +1395,21 @@ class OrganizeGUI(tk.Tk):
     def _save(self) -> bool:
         current_tab = self.notebook.index(self.notebook.select())
         if current_tab == 1:
-            if not self._apply_raw_yaml():
+            # Creation warnings are handled below for all tabs; raw apply here
+            # must not prompt a second time.
+            if not self._apply_raw_yaml(confirm=False):
                 return False
         elif current_tab == 0:
             if not self._sync_form_to_state():
                 return False
+        new_danger = self._new_dangerous_rules(self.data.get("rules", []))
+        if new_danger:
+            if not self._confirm_catastrophic_rules(new_danger, "danger_context_create"):
+                self._write_console(
+                    tr(self.lang, "danger_cancelled"), title=tr(self.lang, "danger_title")
+                )
+                return False
+            self._remember_danger([rule for rule, _assessment in new_danger])
         try:
             backup = save_config(self.config_path, self.data, create_backup=True)
             self.file_existed = True
@@ -1265,10 +1439,26 @@ class OrganizeGUI(tk.Tk):
         if self.dirty:
             if not self._save():
                 return
-        if action == "run" and not messagebox.askyesno(
-            tr(self.lang, "confirm_run_title"), tr(self.lang, "confirm_run_body")
-        ):
-            return
+        if action == "run":
+            allowed, had_danger = self._confirm_for_run(list(self.rules))
+            if not allowed:
+                self._write_console(
+                    tr(self.lang, "danger_cancelled"), title=tr(self.lang, "danger_title")
+                )
+                return
+            if not had_danger and not messagebox.askyesno(
+                tr(self.lang, "confirm_run_title"), tr(self.lang, "confirm_run_body")
+            ):
+                return
+        elif action == "sim":
+            hazards = self._simulation_hazard_rules(list(self.rules))
+            if hazards and not self._confirm_catastrophic_rules(
+                hazards, "danger_context_run"
+            ):
+                self._write_console(
+                    tr(self.lang, "danger_cancelled"), title=tr(self.lang, "danger_title")
+                )
+                return
 
         self._running_cmd = True
         self._set_cmd_buttons_state(tk.DISABLED)
@@ -1294,32 +1484,52 @@ class OrganizeGUI(tk.Tk):
             return
         current_tab = self.notebook.index(self.notebook.select())
         if current_tab == 1:
-            if not self._apply_raw_yaml():
+            # Creation warnings belong to creation/save; this execution path
+            # handles the 3-step use warning below instead of double-prompting.
+            if not self._apply_raw_yaml(confirm=False):
                 return
         elif not self._sync_form_to_state():
             return
         valid = sorted({i for i in indices if 0 <= i < len(self.rules)})
         if not valid:
             return
-        scope = self._run_scope_label(valid)
+        selected_rules = [self.rules[i] for i in valid]
+        extra_note = tr(self.lang, "confirm_run_unsaved_note") if self.dirty else ""
         if action == "run":
-            if len(valid) == 1:
-                body = tr(
-                    self.lang,
-                    "confirm_run_rule_body",
-                    name=self._rule_display_name(valid[0]),
+            allowed, had_danger = self._confirm_for_run(selected_rules, extra_note=extra_note)
+            if not allowed:
+                self._write_console(
+                    tr(self.lang, "danger_cancelled"), title=tr(self.lang, "danger_title")
                 )
-            else:
-                body = tr(
-                    self.lang,
-                    "confirm_run_selected_body",
-                    n=len(valid),
-                    rules=self._rule_names_summary(valid),
-                )
-            if self.dirty:
-                body += "\n\n" + tr(self.lang, "confirm_run_unsaved_note")
-            if not messagebox.askyesno(tr(self.lang, "confirm_run_selected_title"), body):
                 return
+            if not had_danger:
+                if len(valid) == 1:
+                    body = tr(
+                        self.lang,
+                        "confirm_run_rule_body",
+                        name=self._rule_display_name(valid[0]),
+                    )
+                else:
+                    body = tr(
+                        self.lang,
+                        "confirm_run_selected_body",
+                        n=len(valid),
+                        rules=self._rule_names_summary(valid),
+                    )
+                if self.dirty:
+                    body += "\n\n" + tr(self.lang, "confirm_run_unsaved_note")
+                if not messagebox.askyesno(tr(self.lang, "confirm_run_selected_title"), body):
+                    return
+        elif action == "sim":
+            hazards = self._simulation_hazard_rules(selected_rules)
+            if hazards and not self._confirm_catastrophic_rules(
+                hazards, "danger_context_run", extra_note=extra_note
+            ):
+                self._write_console(
+                    tr(self.lang, "danger_cancelled"), title=tr(self.lang, "danger_title")
+                )
+                return
+        scope = self._run_scope_label(valid)
         try:
             payload = build_rules_config_text(self.data, valid)
         except ValueError as exc:
@@ -1447,6 +1657,11 @@ class OrganizeGUI(tk.Tk):
         self._apply_generated_rule(result)
 
     def _apply_generated_rule(self, result: Any) -> None:
+        if not self._guard_created_rules([result.rule]):
+            self._write_console(
+                tr(self.lang, "danger_cancelled"), title=tr(self.lang, "danger_title")
+            )
+            return
         self.rules.append(result.rule)
         new_index = len(self.rules) - 1
         self._apply_selection_state(RuleSelection((new_index,), new_index, new_index))
@@ -1469,7 +1684,7 @@ class OrganizeGUI(tk.Tk):
     def _open_llm_settings_dialog(self) -> None:
         dlg = tk.Toplevel(self)
         dlg.title(tr(self.lang, "llm_title"))
-        dlg.geometry("540x330")
+        dlg.geometry("560x570")
         dlg.resizable(False, False)
         dlg.transient(self)
         dlg.grab_set()
@@ -1490,6 +1705,9 @@ class OrganizeGUI(tk.Tk):
         var_base = tk.StringVar(value=self.llm_settings.resolved_base_url())
         var_show_key = tk.BooleanVar(value=False)
         var_hint = tk.StringVar()
+        harness_settings = load_harness_settings()
+        var_harness_mode = tk.StringVar(value=harness_settings.mode)
+        var_harness_path = tk.StringVar(value=harness_settings.custom_path)
 
         ttk.Label(frm, text=tr(self.lang, "llm_provider")).grid(row=0, column=0, sticky=tk.W, pady=5, padx=(0, 8))
         cb_prov = ttk.Combobox(
@@ -1554,10 +1772,91 @@ class OrganizeGUI(tk.Tk):
             textvariable=var_hint,
             foreground="#666666",
             font=("SF Pro Text", 10),
-        ).grid(row=4, column=0, columnspan=2, sticky=tk.W, pady=(8, 12))
+        ).grid(row=4, column=0, columnspan=2, sticky=tk.W, pady=(8, 8))
+
+        # --- external harness dependency / optional user-authored harness ---
+        harness_frame = ttk.LabelFrame(frm, text=tr(self.lang, "harness_section"), padding=8)
+        harness_frame.grid(row=5, column=0, columnspan=2, sticky=tk.EW, pady=(0, 10))
+        harness_frame.columnconfigure(1, weight=1)
+        ttk.Radiobutton(
+            harness_frame,
+            text=tr(self.lang, "harness_builtin_radio"),
+            value="builtin",
+            variable=var_harness_mode,
+        ).grid(row=0, column=0, columnspan=3, sticky=tk.W, pady=2)
+        ttk.Radiobutton(
+            harness_frame,
+            text=tr(self.lang, "harness_custom_radio"),
+            value="custom",
+            variable=var_harness_mode,
+        ).grid(row=1, column=0, columnspan=3, sticky=tk.W, pady=2)
+        ttk.Label(harness_frame, text=tr(self.lang, "harness_path_label")).grid(
+            row=2, column=0, sticky=tk.W, pady=(4, 2), padx=(0, 6)
+        )
+        ent_harness_path = ttk.Entry(harness_frame, textvariable=var_harness_path)
+        ent_harness_path.grid(row=2, column=1, sticky=tk.EW, pady=(4, 2))
+        var_harness_status = tk.StringVar()
+        var_harness_note = tk.StringVar()
+
+        def refresh_harness_status(_event: Any = None) -> None:
+            mode = var_harness_mode.get().strip() or "builtin"
+            var_harness_note.set(
+                tr(
+                    self.lang,
+                    "harness_note_builtin" if mode == "builtin" else "harness_note_custom",
+                )
+            )
+            try:
+                active = load_harness(
+                    HarnessSettings(mode=mode, custom_path=var_harness_path.get().strip())
+                )
+            except HarnessError as exc:
+                var_harness_status.set(tr(self.lang, "harness_status_error", err=str(exc)))
+                return
+            if active.kind == "builtin":
+                var_harness_status.set(
+                    tr(self.lang, "harness_status_builtin", version=active.version or "?")
+                )
+            else:
+                var_harness_status.set(
+                    tr(self.lang, "harness_status_custom", path=active.origin)
+                )
+
+        def browse_harness() -> None:
+            chosen = filedialog.askopenfilename(
+                title=tr(self.lang, "harness_custom_radio"),
+                filetypes=[("Python files", "*.py"), ("All files", "*.*")],
+            )
+            if chosen:
+                var_harness_path.set(chosen)
+                var_harness_mode.set("custom")
+                refresh_harness_status()
+
+        ttk.Button(
+            harness_frame, text=tr(self.lang, "harness_browse"), command=browse_harness
+        ).grid(row=2, column=2, sticky=tk.W, padx=(6, 0), pady=(4, 2))
+        ttk.Label(
+            harness_frame,
+            textvariable=var_harness_note,
+            foreground="#666666",
+            font=("SF Pro Text", 10),
+            wraplength=480,
+            justify=tk.LEFT,
+        ).grid(row=3, column=0, columnspan=3, sticky=tk.W, pady=(4, 1))
+        ttk.Label(
+            harness_frame,
+            textvariable=var_harness_status,
+            foreground="#444444",
+            font=("SF Pro Text", 10),
+            wraplength=480,
+            justify=tk.LEFT,
+        ).grid(row=4, column=0, columnspan=3, sticky=tk.W, pady=(1, 0))
+        var_harness_mode.trace_add("write", lambda *_args: refresh_harness_status())
+        ent_harness_path.bind("<FocusOut>", refresh_harness_status)
+        refresh_harness_status()
 
         btns = ttk.Frame(frm)
-        btns.grid(row=5, column=0, columnspan=2, sticky=tk.E)
+        btns.grid(row=6, column=0, columnspan=2, sticky=tk.E)
 
         def on_reset_url() -> None:
             prov_key = label_to_key[var_prov_label.get()]
@@ -1567,6 +1866,15 @@ class OrganizeGUI(tk.Tk):
             prov_key = label_to_key[var_prov_label.get()]
             default_url = PROVIDER_CATALOG[prov_key]["default_base_url"].rstrip("/")
             entered_url = var_base.get().strip().rstrip("/")
+            harness_choice = HarnessSettings(
+                mode=var_harness_mode.get().strip() or "builtin",
+                custom_path=var_harness_path.get().strip(),
+            )
+            try:
+                load_harness(harness_choice)
+            except HarnessError as exc:
+                messagebox.showerror(tr(self.lang, "harness_error_title"), str(exc))
+                return
             self.llm_settings = LLMSettings(
                 provider=prov_key,
                 api_key=var_key.get().strip(),
@@ -1574,6 +1882,7 @@ class OrganizeGUI(tk.Tk):
                 base_url="" if entered_url == default_url else entered_url,
             )
             save_llm_settings(self.llm_settings)
+            save_harness_settings(harness_choice)
             self._update_llm_button_label()
             self.var_nl_mode.set(tr(self.lang, "nl_mode_llm"))
             self._write_console(
@@ -2060,6 +2369,11 @@ class OrganizeGUI(tk.Tk):
 
             wd_map = {label: num for num, label in enumerate(day_names)}
             watch_lines = [ln.strip() for ln in txt_watch.get("1.0", tk.END).splitlines() if ln.strip()]
+            if not self._confirm_for_schedule(self.rules):
+                self._write_console(
+                    tr(self.lang, "danger_cancelled"), title=tr(self.lang, "danger_title")
+                )
+                return
             sched = LaunchdSchedule(
                 enabled=True,
                 mode=var_mode.get(),

@@ -5,7 +5,7 @@ from __future__ import annotations
 import unittest
 from unittest.mock import patch
 
-from organize_gui.harness import safety_warnings, sanitize_and_validate_rule
+from organize_harness import safety_warnings, sanitize_and_validate_rule
 from organize_gui.nl_parser import LLMSettings, _call_llm_provider, parse_local_nl
 
 

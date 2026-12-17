@@ -203,6 +203,36 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "confirm_run_rule_body": "'{name}' 규칙만 실제 실행할까요?\n규칙에 따라 파일이 이동되거나 휴지통으로 옮겨질 수 있습니다.",
         "confirm_run_selected_body": "선택한 {n}개 규칙만 실제 실행할까요?\n{rules}\n\n규칙에 따라 파일이 이동되거나 휴지통으로 옮겨질 수 있습니다.",
         "confirm_run_unsaved_note": "저장하지 않은 편집 내용을 기준으로 실행됩니다.",
+        "danger_title": "팻핑거 경고 — 되돌릴 수 없는 작업",
+        "danger_body": "⚠️ 이 {context} 작업은 되돌릴 수 없는 파일 손실이나 파멸적인 결과를 일으킬 수 있습니다.\n\n{details}\n\n계속하려면 경고를 3회 모두 확인해야 합니다. ({step}/3)\n취소하면 아무 작업도 진행되지 않습니다.",
+        "danger_context_create": "규칙 생성",
+        "danger_context_run": "규칙 실행",
+        "danger_context_schedule": "자동 실행(루틴) 등록",
+        "danger_permanent_heading": "영구 손실 위험:",
+        "danger_other_heading": "파멸적 결과 위험:",
+        "danger_reason_delete": "'delete' 액션은 휴지통을 거치지 않는 즉시 영구 삭제입니다.",
+        "danger_reason_shell": "'shell' 액션은 임의의 명령을 실행해 파일을 영구 삭제하거나 덮어쓸 수 있습니다.",
+        "danger_reason_python_action": "'python' 액션은 임의의 코드를 실행해 파일을 영구 삭제하거나 덮어쓸 수 있습니다.",
+        "danger_reason_python_filter": "'python' 필터는 임의의 코드를 실행해 파일을 영구 삭제하거나 덮어쓸 수 있습니다.",
+        "danger_reason_write": "'write' 액션은 기존 파일 내용을 덮어쓰거나 변경할 수 있습니다.",
+        "danger_reason_overwrite_conflict": "'on_conflict: overwrite'는 대상에 이미 있는 파일을 영구 삭제한 뒤 덮어씁니다.",
+        "danger_reason_link_creation": "심볼릭/하드링크 생성은 다른 경로의 파일에 영향을 줄 수 있습니다.",
+        "danger_reason_unfiltered_operation": "대상을 좁히는 필터가 없거나 전체 매칭 필터뿐이라 폴더의 모든 항목이 삭제·이동·이름 변경·링크될 수 있습니다.",
+        "danger_reason_dangerous_location": "대상 경로가 홈 전체·시스템·민감 폴더·볼륨 루트 또는 경로 이탈을 포함합니다.",
+        "danger_reason_dangerous_destination": "이동/복사/링크 대상 경로가 시스템·민감 폴더·볼륨 루트 또는 안전하지 않은 플레이스홀더를 포함합니다.",
+        "danger_reason_integrity_unverified": "내장 하네스 무결성 검증에 실패해 위험도를 확인할 수 없습니다. 안전을 위해 파멸적 결과 위험으로 간주합니다.",
+        "danger_cancelled": "위험 경고를 취소해 작업을 진행하지 않았습니다.",
+        "harness_section": "규칙 생성 하네스 (외부 의존성)",
+        "harness_builtin_radio": "기본 하네스 (무결성 검증)",
+        "harness_custom_radio": "사용자 정의 하네스",
+        "harness_path_label": "하네스 파일:",
+        "harness_browse": "찾아보기…",
+        "harness_note_builtin": "기본 하네스는 외부 organize-harness 패키지이며, 실행 전에 SHA-256 무결성을 검증합니다.",
+        "harness_note_custom": "사용자 정의 하네스는 직접 작성한 Python 파일을 실행합니다. 신뢰하는 코드만 선택하세요. (무결성 검증 없음)",
+        "harness_status_builtin": "기본 하네스 {version} — 무결성 확인됨",
+        "harness_status_custom": "사용자 정의 하네스: {path}",
+        "harness_status_error": "하네스 오류: {err}",
+        "harness_error_title": "하네스 오류",
         "cmd_running": "실행 중…",
         "cmd_running_title": "organize {action} 실행 중",
         "status_ok": "성공",
@@ -410,6 +440,36 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "confirm_run_rule_body": "Run only the rule '{name}'?\nFiles may be moved or sent to Trash according to your rules.",
         "confirm_run_selected_body": "Run only the {n} selected rules?\n{rules}\n\nFiles may be moved or sent to Trash according to your rules.",
         "confirm_run_unsaved_note": "Unsaved edits are included in this run.",
+        "danger_title": "Fat-finger warning — irreversible action",
+        "danger_body": "⚠️ This {context} can cause irreversible file loss or other catastrophic results.\n\n{details}\n\nAll 3 warnings must be confirmed to continue. ({step}/3)\nCancelling changes nothing.",
+        "danger_context_create": "rule creation",
+        "danger_context_run": "rule run",
+        "danger_context_schedule": "auto-run (routine) registration",
+        "danger_permanent_heading": "Risk of permanent loss:",
+        "danger_other_heading": "Risk of catastrophic results:",
+        "danger_reason_delete": "The 'delete' action permanently deletes files immediately, bypassing the Trash.",
+        "danger_reason_shell": "The 'shell' action runs arbitrary commands that can permanently delete or overwrite files.",
+        "danger_reason_python_action": "The 'python' action runs arbitrary code that can permanently delete or overwrite files.",
+        "danger_reason_python_filter": "The 'python' filter runs arbitrary code that can permanently delete or overwrite files.",
+        "danger_reason_write": "The 'write' action can overwrite or alter existing file contents.",
+        "danger_reason_overwrite_conflict": "'on_conflict: overwrite' permanently deletes any existing destination file before overwriting it.",
+        "danger_reason_link_creation": "Creating symlinks/hardlinks can affect files at other paths.",
+        "danger_reason_unfiltered_operation": "There is no genuinely narrowing filter (or only match-all filters), so every item in the folder could be deleted, moved, renamed, or linked.",
+        "danger_reason_dangerous_location": "A target location covers the whole home, system folders, sensitive folders, a volume root, or a path traversal.",
+        "danger_reason_dangerous_destination": "A move/copy/link destination hits a system/sensitive folder, a volume root, or an unsafe placeholder.",
+        "danger_reason_integrity_unverified": "Built-in harness integrity verification failed, so the risk cannot be assessed. Treating this as catastrophic to fail safely.",
+        "danger_cancelled": "The warning was cancelled; nothing was changed.",
+        "harness_section": "Rule-generation harness (external dependency)",
+        "harness_builtin_radio": "Built-in harness (integrity verified)",
+        "harness_custom_radio": "Custom harness",
+        "harness_path_label": "Harness file:",
+        "harness_browse": "Browse…",
+        "harness_note_builtin": "The built-in harness is the external organize-harness package; its SHA-256 integrity is verified before use.",
+        "harness_note_custom": "A custom harness executes a Python file you provide. Choose only trusted code. (No integrity verification.)",
+        "harness_status_builtin": "Built-in harness {version} — integrity verified",
+        "harness_status_custom": "Custom harness: {path}",
+        "harness_status_error": "Harness error: {err}",
+        "harness_error_title": "Harness error",
         "cmd_running": "Running…",
         "cmd_running_title": "organize {action} running",
         "status_ok": "OK",
@@ -616,6 +676,36 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "confirm_run_rule_body": "ルール「{name}」のみ実行しますか?\nルールに従ってファイルが移動またはゴミ箱へ移動することがあります。",
         "confirm_run_selected_body": "選択した{n}件のルールのみ実行しますか?\n{rules}\n\nルールに従ってファイルが移動またはゴミ箱へ移動することがあります。",
         "confirm_run_unsaved_note": "保存していない編集内容を基準に実行されます。",
+        "danger_title": "誤操作警告 — 元に戻せない操作",
+        "danger_body": "⚠️ この{context}は、元に戻せないファイル損失や破滅的な結果を引き起こす可能性があります。\n\n{details}\n\n続行するには警告を3回すべて確認する必要があります。({step}/3)\nキャンセルすると何も変更されません。",
+        "danger_context_create": "ルール作成",
+        "danger_context_run": "ルール実行",
+        "danger_context_schedule": "自動実行（ルーティン）登録",
+        "danger_permanent_heading": "恒久的な損失の危険:",
+        "danger_other_heading": "破滅的な結果の危険:",
+        "danger_reason_delete": "'delete' アクションはゴミ箱を経由せず即座に完全削除します。",
+        "danger_reason_shell": "'shell' アクションは任意のコマンドを実行し、ファイルを完全削除・上書きする可能性があります。",
+        "danger_reason_python_action": "'python' アクションは任意のコードを実行し、ファイルを完全削除・上書きする可能性があります。",
+        "danger_reason_python_filter": "'python' フィルタは任意のコードを実行し、ファイルを完全削除・上書きする可能性があります。",
+        "danger_reason_write": "'write' アクションは既存ファイルの内容を上書き・変更する可能性があります。",
+        "danger_reason_overwrite_conflict": "'on_conflict: overwrite' は移動先の既存ファイルを完全削除してから上書きします。",
+        "danger_reason_link_creation": "シンボリックリンク/ハードリンク作成は別パスのファイルに影響する可能性があります。",
+        "danger_reason_unfiltered_operation": "対象を絞り込むフィルタがない（または全体一致フィルタのみ）ため、フォルダ内の全項目が削除・移動・改名・リンクされる可能性があります。",
+        "danger_reason_dangerous_location": "対象パスがホーム全体・システム・機密フォルダ・ボリュームルート・パス逸脱を含みます。",
+        "danger_reason_dangerous_destination": "移動/コピー/リンク先がシステム・機密フォルダ・ボリュームルート・安全でないプレースホルダーを含みます。",
+        "danger_reason_integrity_unverified": "標準ハーネスの整合性検証に失敗したため危険度を確認できません。安全のため破滅的な結果の危険とみなします。",
+        "danger_cancelled": "警告をキャンセルしたため操作は実行されませんでした。",
+        "harness_section": "ルール生成ハーネス（外部依存）",
+        "harness_builtin_radio": "標準ハーネス（整合性検証あり）",
+        "harness_custom_radio": "ユーザー定義ハーネス",
+        "harness_path_label": "ハーネスファイル:",
+        "harness_browse": "参照…",
+        "harness_note_builtin": "標準ハーネスは外部の organize-harness パッケージで、使用前に SHA-256 整合性を検証します。",
+        "harness_note_custom": "ユーザー定義ハーネスは指定した Python ファイルを実行します。信頼できるコードのみ選択してください。（整合性検証なし）",
+        "harness_status_builtin": "標準ハーネス {version} — 整合性確認済み",
+        "harness_status_custom": "ユーザー定義ハーネス: {path}",
+        "harness_status_error": "ハーネスエラー: {err}",
+        "harness_error_title": "ハーネスエラー",
         "cmd_running": "実行中…",
         "cmd_running_title": "organize {action} 実行中",
         "status_ok": "成功",
@@ -695,12 +785,21 @@ MANUAL_TEXT: dict[str, str] = {
   - CSV는 스프레드시트+데이터, JSON·YAML은 데이터+설정, HTML은 웹+코드처럼 여러 카테고리에 걸칠 수 있습니다. TOML=설정, BLEND=3D, PPTX=프레젠테이션, XCF=디자인, XLSX=스프레드시트로 분류합니다.
 
 7. 자동 생성 안전 정책 (부정 사용·사보타주 대비)
-  - LLM과 로컬 파서가 만든 규칙은 편집기에 추가되기 전에 아래 정책을 강제로 통과합니다. 수동 편집/YAML 작성 규칙은 기존처럼 경고만 표시합니다.
+  - LLM과 로컬 파서가 만든 규칙은 편집기에 추가되기 전에 아래 정책을 강제로 통과합니다. 수동 편집/YAML 작성 규칙에는 이 정책을 강제하지 않습니다(별도 팻핑거 3회 경고는 8장 참고).
   - 금지 액션: shell, python, write, symlink, hardlink, 영구 delete. 자동 생성 규칙의 삭제는 휴지통(trash)만 허용됩니다.
   - 금지 필터: python (임의 코드 실행).
   - 대상 경로: 사용자 홈 아래 콘텐츠 폴더(~/Downloads, ~/Desktop, ~/Documents, ~/Pictures, ~/Music, ~/Movies, ~/Public 및 하위 폴더)와 /Volumes/<드라이브>/<하위 폴더>만 허용. /, ~, ~/Library, ~/Applications, ~/.ssh, ~/.config, ~/.aws, 시스템 폴더, 사용자/볼륨 루트, .. 경로 이탈, 첫 폴더의 와일드카드/플레이스홀더는 거부됩니다. 이동/복사 대상의 파일 내용 기반 플레이스홀더({filecontent...}, {regex...}, {exif...} 등)도 거부됩니다.
   - trash/rename처럼 파일을 삭제·이름 변경하는 규칙에는 실질적인 필터(확장자, 구체적 이름, 0보다 큰 기간/크기, mimetype, duplicate, empty 등)가 최소 1개 필요합니다. name "*" / regex ".*" / not 전용 / filter_mode "none" / hash / 빈 태그 / 1년을 넘는 newer 기간 / 상한만 있는 size 등은 전체 매칭으로 간주해 거부합니다.
   - 위반 시 LLM은 오류를 피드백받아 1회 자동 수정하며, 그래도 위반이면 규칙을 만들지 않고 오류를 표시합니다. LLM이 refusal로 거부하면 사유를 바로 보여 줍니다. 고급 액션·영구 삭제·시스템 경로는 수동 편집이나 YAML 탭에서 직접 작성하세요.
+
+8. 팻핑거 가드 — 되돌릴 수 없는 작업 3회 경고
+  - 영구 손실(delete, shell/python 액션·필터, write, on_conflict: overwrite, 파일 내용 기반 대상 경로 등) 또는 파멸적 결과(필터 없음·전체 매칭 상태의 trash/move/copy/rename/링크, 홈 전체·시스템·민감 폴더·볼륨 루트·경로 이탈 대상, symlink/hardlink 생성)를 초래하는 규칙은 기본값 '아니오'인 확인 팝업을 3회 연속 표시합니다. 하나라도 취소하면 아무 작업도 진행되지 않습니다.
+  - 경고 시점: 규칙 생성(원문 YAML 적용, 프리셋·레시피 추가, 복제, LLM·로컬 규칙 생성, 폼에서 새 위험 규칙 저장), 규칙 실행(전체·선택·우클릭 실행; 시뮬레이션은 python 필터나 run_in_simulation 코드가 있을 때만), 자동 실행(루틴) 등록. 이미 불러온 위험 규칙은 저장할 때 반복 경고하지 않지만 실행/등록 시에는 항상 3회 경고합니다.
+
+9. 외부 하네스 의존성과 사용자 정의 하네스
+  - 규칙 생성 하네스는 앱 내부가 아니라 별도 organize-harness 패키지(packages/organize-harness)로 분리되어 있습니다. 앱은 고정 SHA-256 매니페스트와 일치할 때만 내장 하네스를 사용하며, 불일치 시 자동 생성은 거부되고 팻핑거 가드는 안전하게 파멸적 위험으로 간주합니다.
+  - LLM 설정 창의 '규칙 생성 하네스'에서 기본 하네스 대신 사용자가 작성한 Python 하네스 파일을 선택할 수 있습니다. 템플릿은 packages/organize-harness/examples/custom_harness.py입니다.
+  - 사용자 정의 하네스는 신뢰하는 로컬 Python 코드를 실행하는 명시적 옵션이며 무결성 검증 대상이 아닙니다. 어떤 하네스를 선택해도 팻핑거 3회 경고는 검증된 내장 하네스 기준으로 계속 동작합니다.
 """,
     "en": """[Organize GUI User Manual — organize v3]
 (English translation created with Gemini Neon)
@@ -753,12 +852,21 @@ MANUAL_TEXT: dict[str, str] = {
   - Some formats belong to more than one category: CSV = spreadsheets + data; JSON/YAML = data + config; HTML = web + code. TOML = config; BLEND = 3D; PPTX = presentations; XCF = design; XLSX = spreadsheets.
 
 7. Auto-Generation Safety Policy (abuse/sabotage resistance)
-  - Rules made by the LLM or local parser must pass this policy before being added to the editor. Hand-written rules/raw YAML keep warnings only.
+  - Rules made by the LLM or local parser must pass this policy before being added to the editor. Hand-written rules/raw YAML are not subject to this generation policy (see section 8 for the separate 3-step fat-finger warning).
   - Blocked actions: shell, python, write, symlink, hardlink, permanent delete. Auto-generated cleanup may only use trash.
   - Blocked filters: python (arbitrary code execution).
   - Allowed targets: content folders under your home (~/Downloads, ~/Desktop, ~/Documents, ~/Pictures, ~/Music, ~/Movies, ~/Public and subfolders) and /Volumes/<drive>/<subfolder>. Rejected: /, ~, ~/Library, ~/Applications, ~/.ssh, ~/.config, ~/.aws, system folders, user/volume roots, .. traversal, wildcard/placeholder first folder names, and content-derived destination placeholders ({filecontent...}, {regex...}, {exif...}, etc.).
   - trash/rename rules need at least one genuinely narrowing filter (extension, concrete name, time window/search older than N, size lower bound above zero, mimetype, duplicate, empty, etc.). name "*", regex ".*", only not, filter_mode "none", hash, empty tags, a newer window over 1 year, or upper-bound-only size do not count.
   - On violation the LLM gets error feedback and one automatic repair try; if still invalid no rule is added and an error is shown. An LLM refusal shows its reason immediately. Use manual editing/raw YAML for advanced actions, permanent deletion, or system paths.
+
+8. Fat-finger guard — 3 warnings for irreversible actions
+  - Rules that can cause permanent loss (delete, shell/python actions or filters, write, on_conflict: overwrite, content-derived destination paths) or catastrophic results (unfiltered/match-all trash/move/copy/rename/links, whole-home/system/sensitive-folder/volume-root/traversal targets, symlink/hardlink creation) show three consecutive No-default confirmations. Cancelling any one aborts with no change.
+  - When: rule creation (raw YAML apply, preset/recipe insert, duplicate, LLM/local rule generation, saving a newly dangerous rule from the form), rule execution (full/selected/context-menu run; simulate only with a python filter or run_in_simulation code), and auto-run (routine) registration. Already-loaded dangerous rules are not re-warned on every save, but running/registering them always shows the 3 warnings.
+
+9. External harness dependency & custom harness
+  - The rule-generation harness lives outside the app as the separate organize-harness package (packages/organize-harness). The app uses the built-in harness only when it matches the pinned SHA-256 manifest; on mismatch, generation is refused and the fat-finger guard fails closed as catastrophic.
+  - In LLM settings → Rule-generation harness you can select a user-authored Python harness file instead of the built-in one. Template: packages/organize-harness/examples/custom_harness.py.
+  - A custom harness is an explicit opt-in that executes trusted local Python code; it is not integrity-checked. Whichever harness is selected, the 3-step fat-finger warning keeps using the verified built-in harness.
 """,
     "ja": """[Organize GUI ユーザーマニュアル — organize v3 対応]
 （日本語翻訳は Gemini Neon により作成されました）
@@ -810,12 +918,21 @@ MANUAL_TEXT: dict[str, str] = {
   - CSV はスプレッドシート+データ、JSON・YAML はデータ+設定、HTML はウェブ+コードのように複数カテゴリにまたがります。TOML=設定、BLEND=3D、PPTX=プレゼンテーション、XCF=デザイン、XLSX=スプレッドシートです。
 
 7. 自動生成セーフティポリシー（不正利用・サボタージュ対策）
-  - LLM とローカル解析が作ったルールは、エディタに追加される前に下記ポリシーを強制検査されます。手動編集/YAML のルールは従来どおり警告のみです。
+  - LLM とローカル解析が作ったルールは、エディタに追加される前に下記ポリシーを強制検査されます。手動編集/YAML のルールにはこの自動生成ポリシーを強制しません（別途の 3 回の誤操作警告は 8 章参照）。
   - 禁止アクション: shell, python, write, symlink, hardlink, 永久 delete。自動生成ルールの削除はゴミ箱 (trash) のみ許可されます。
   - 禁止フィルタ: python（任意コード実行）。
   - 対象パス: ユーザーホーム配下のコンテンツフォルダ (~/Downloads, ~/Desktop, ~/Documents, ~/Pictures, ~/Music, ~/Movies, ~/Public とそのサブフォルダ) および /Volumes/<ドライブ>/<サブフォルダ> のみ許可。/, ~, ~/Library, ~/Applications, ~/.ssh, ~/.config, ~/.aws, システムフォルダ, ユーザー/ボリュームルート, .. による逸脱, 先頭フォルダのワイルドカード/プレースホルダーは拒否されます。移動/コピー先のファイル内容由来プレースホルダー ({filecontent...}, {regex...}, {exif...} など) も拒否されます。
   - trash/rename のようにファイルを削除・改名するルールには、実効的な絞り込みフィルタ（拡張子、具体的な名前、0 より大きい期間/サイズ、mimetype、duplicate、empty など）が最低 1 個必要です。name "*", regex ".*", not のみ, filter_mode "none", hash, 空のタグ, 1 年を超える newer 期間, 上限だけの size などは全体一致とみなし拒否します。
   - 違反時は LLM にエラーを返して 1 回自動修正し、それでも違反ならルールを作らずエラーを表示します。LLM が refusal で拒否した場合は理由をすぐ表示します。高度なアクション・永久削除・システムパスは手動編集または YAML タブで記述してください。
+
+8. 誤操作ガード — 元に戻せない操作に 3 回警告
+  - 恒久的な損失（delete、shell/python アクション・フィルタ、write、on_conflict: overwrite、ファイル内容由来の移動先パスなど）または破滅的な結果（フィルタなし・全体一致での trash/move/copy/rename/リンク、ホーム全体・システム・機密フォルダ・ボリュームルート・パス逸脱、symlink/hardlink 作成）を起こすルールは、既定値「いいえ」の確認ダイアログを 3 回連続で表示します。1 回でもキャンセルすると何も変更されません。
+  - 警告のタイミング: ルール作成（YAML 原文適用、プリセット・レシピ追加、複製、LLM・ローカル生成、フォームで新たに危険になったルールの保存）、ルール実行（全体・選択・右クリック実行。シミュレーションは python フィルタや run_in_simulation コードがある場合のみ）、自動実行（ルーティン）登録。読み込み済みの危険ルールは保存のたびに再警告しませんが、実行・登録時には必ず 3 回警告します。
+
+9. 外部ハーネス依存とユーザー定義ハーネス
+  - ルール生成ハーネスはアプリ内部ではなく、別パッケージ organize-harness（packages/organize-harness）として分離されています。アプリは固定 SHA-256 マニフェストと一致する場合のみ標準ハーネスを使用し、不一致時は自動生成を拒否し、誤操作ガードは安全のため破滅的危険とみなします。
+  - LLM 設定の「ルール生成ハーネス」で、標準ハーネスの代わりに自作 Python ハーネスファイルを選択できます。テンプレートは packages/organize-harness/examples/custom_harness.py です。
+  - ユーザー定義ハーネスは信頼できるローカル Python コードを実行する明示的な選択肢で、整合性検証の対象外です。どのハーネスを選択しても、3 回の誤操作警告は検証済みの標準ハーネス基準で動作します。
 """,
 }
 

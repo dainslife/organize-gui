@@ -7,7 +7,7 @@ import unicodedata
 import unittest
 from unittest import mock
 
-from organize_gui.harness import (
+from organize_harness import (
     CATEGORY_ALIASES,
     CATEGORY_EXTENSIONS,
     CATEGORY_LABELS,

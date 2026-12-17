@@ -1,16 +1,23 @@
-"""organize v3 syntax harness: system prompt, auto-migration, and strict validation."""
+"""organize-harness: organize v3 syntax validation, prompt, and generation safety policy.
+
+This is the standalone harness dependency used by organize-gui. It has no
+dependency on the GUI application; the GUI pins its version and SHA-256 digest
+(see organize_gui/harness_manifest.json and harness_runtime.py) and can also
+load a user-authored harness implementing the same small module contract.
+"""
 
 from __future__ import annotations
 
 import posixpath
 import re
-import tempfile
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 import yaml
 
-from organize_gui.config import find_organize_binary, run_organize_command
+__version__ = "1.0.0"
+HARNESS_API_VERSION = 1
 
 VALID_RULE_KEYS: set[str] = {
     "name",
@@ -1149,17 +1156,157 @@ def generation_safety_errors(rule: dict[str, Any], *, home: Path | None = None) 
     return errors
 
 
-def validate_with_organize_cli(rule: dict[str, Any]) -> str | None:
-    """If `organize` CLI is installed, run `organize check` on a temp config. Returns error or None."""
-    if not find_organize_binary():
+# --- fat-finger risk assessment (irreversible loss / catastrophic scope) ---
+
+#: Actions that can change or remove files. Used to decide whether a broad or
+#: dangerous location matters for the fat-finger warning.
+RISK_CHANGING_ACTIONS: frozenset[str] = frozenset(
+    {"delete", "trash", "move", "copy", "rename", "write", "shell", "python", "symlink", "hardlink"}
+)
+#: Actions whose danger depends on having a genuinely narrowing filter.
+RISK_NARROWING_ACTIONS: frozenset[str] = frozenset(
+    {"delete", "trash", "move", "copy", "rename", "symlink", "hardlink"}
+)
+#: Actions that can overwrite an existing destination via on_conflict.
+OVERWRITE_CAPABLE_ACTIONS: frozenset[str] = frozenset({"move", "copy", "rename", "symlink", "hardlink"})
+
+
+@dataclass(frozen=True)
+class RiskAssessment:
+    """Fat-finger risk findings for a rule (Korean-independent reason codes).
+
+    ``permanent_loss`` lists reasons that can irreversibly destroy file data
+    (delete, overwrite, destructive write, arbitrary code execution).
+    ``other_catastrophic`` lists broader ruinous outcomes (unfiltered
+    move/trash/rename/link, dangerous locations/destinations, unsafe links).
+    Both are non-empty only when the rule deserves the 3-step warning guard.
+    """
+
+    permanent_loss: tuple[str, ...] = ()
+    other_catastrophic: tuple[str, ...] = ()
+
+    @property
+    def catastrophic(self) -> bool:
+        return bool(self.permanent_loss or self.other_catastrophic)
+
+    @property
+    def reasons(self) -> tuple[str, ...]:
+        return self.permanent_loss + self.other_catastrophic
+
+
+def _action_dest_for_risk(action: Any, action_name: str) -> str | None:
+    if not isinstance(action, dict):
         return None
-    with tempfile.NamedTemporaryFile(
-        mode="w", suffix=".yaml", prefix="organize-gui-harness-", delete=False, encoding="utf-8"
-    ) as tmp:
-        yaml.safe_dump({"rules": [rule]}, tmp, allow_unicode=True, sort_keys=False)
-        tmp_path = Path(tmp.name)
-    try:
-        res = run_organize_command("check", tmp_path)
-        return None if res.ok else res.combined_output
-    finally:
-        tmp_path.unlink(missing_ok=True)
+    value = action.get(action_name)
+    if isinstance(value, str):
+        return value
+    if isinstance(value, dict) and isinstance(value.get("dest"), str):
+        return value["dest"]
+    return None
+
+
+def assess_rule_risk(rule: dict[str, Any], *, home: Path | None = None) -> RiskAssessment:
+    """Detect irreversible-loss and other catastrophic outcomes for the fat-finger guard.
+
+    Independent of the generation safety policy: this also covers hand-edited
+    rules, raw YAML, and rules created before this feature. It never blocks by
+    itself; the GUI decides whether to show the 3-step warning (creation, use,
+    or routine/schedule registration).
+    """
+    home_path = Path(home) if home is not None else Path.home()
+    raw_actions = rule.get("actions")
+    actions = raw_actions if isinstance(raw_actions, list) else []
+    raw_locations = rule.get("locations")
+    if isinstance(raw_locations, list):
+        locations = raw_locations
+    elif isinstance(raw_locations, str):
+        locations = [raw_locations]
+    else:
+        locations = []
+    action_entries = [(name, action) for action in actions if (name := _item_name(action))]
+    action_names = {name for name, _action in action_entries}
+
+    permanent: list[str] = []
+    other: list[str] = []
+
+    def add_permanent(code: str) -> None:
+        if code not in permanent:
+            permanent.append(code)
+
+    def add_other(code: str) -> None:
+        if code not in other:
+            other.append(code)
+
+    # --- permanent / irreversible loss ---------------------------------
+    if "delete" in action_names:
+        add_permanent("delete")
+    if "shell" in action_names:
+        add_permanent("shell")
+    if "python" in action_names:
+        add_permanent("python_action")
+    if "write" in action_names:
+        add_permanent("write")
+    if any(name == "python" for name, _value, _inv in _iter_filter_entries(rule.get("filters"))):
+        add_permanent("python_filter")
+    for name, action in action_entries:
+        if name in OVERWRITE_CAPABLE_ACTIONS:
+            value = action.get(name) if isinstance(action, dict) else None
+            if isinstance(value, dict) and str(value.get("on_conflict", "")).lower() == "overwrite":
+                add_permanent("overwrite_conflict")
+        if name in {"symlink", "hardlink"}:
+            add_other("link_creation")
+
+    changing = action_names & RISK_CHANGING_ACTIONS
+    if changing:
+        # --- broad scope: no real narrowing filter ----------------------
+        if action_names & RISK_NARROWING_ACTIONS and not _has_narrowing_filter(rule):
+            add_other("unfiltered_operation")
+
+        # --- dangerous / overly broad locations -------------------------
+        for raw in locations:
+            if not isinstance(raw, str) or _path_scope_problem(raw, home_path) is not None:
+                add_other("dangerous_location")
+                break
+
+        # --- dangerous destinations for moves/copies/links ---------------
+        for name, action in action_entries:
+            if name in {"move", "copy", "symlink", "hardlink"}:
+                dest = _action_dest_for_risk(action, name)
+                if not isinstance(dest, str) or _path_scope_problem(dest, home_path, allow_placeholders=True) is not None:
+                    add_other("dangerous_destination")
+                    break
+
+    return RiskAssessment(tuple(permanent), tuple(other))
+
+
+#: Standard contract names for custom harnesses (built-in aliases).
+SYSTEM_PROMPT = ORGANIZE_V3_SYSTEM_PROMPT
+MAX_REPLY_CHARS = GENERATION_MAX_REPLY_CHARS
+
+__all__ = [
+    "HARNESS_API_VERSION",
+    "__version__",
+    "SYSTEM_PROMPT",
+    "MAX_REPLY_CHARS",
+    "ORGANIZE_V3_SYSTEM_PROMPT",
+    "GENERATION_MAX_REPLY_CHARS",
+    "VALID_RULE_KEYS",
+    "VALID_FILTERS",
+    "VALID_ACTIONS",
+    "CATEGORY_ALIASES",
+    "CATEGORY_EXTENSIONS",
+    "CATEGORY_LABELS",
+    "EXTENSION_CATEGORIES",
+    "KNOWN_EXTENSIONS",
+    "GENERATION_BLOCKED_ACTIONS",
+    "GENERATION_BLOCKED_FILTERS",
+    "GENERATION_NARROWING_REQUIRED_ACTIONS",
+    "GENERATION_PROTECTED_SUBPATHS",
+    "safety_warnings",
+    "sanitize_and_validate_rule",
+    "generation_safety_errors",
+    "extract_refusal",
+    "extract_yaml_block",
+    "RiskAssessment",
+    "assess_rule_risk",
+]
