@@ -104,11 +104,18 @@ DEFAULT_MODELS: dict[str, str] = {
     key: meta["models"][0] for key, meta in PROVIDER_CATALOG.items()
 }
 
+#: Extensions the offline parser recognizes when written explicitly. The LLM
+#: harness has the full category taxonomy in harness.py; this list stays
+#: curated/safe because the local parser has no LLM to disambiguate English
+#: words (e.g. "key", "pages", "log", "ai") from extensions. Only add entries
+#: that are unambiguous next to the existing AMBIGUOUS_EXTENSION_WORDS guard.
 KNOWN_EXTENSIONS: set[str] = {
-    "dmg", "pkg", "zip", "tar", "gz", "tgz", "7z", "rar",
-    "pdf", "docx", "doc", "xlsx", "xls", "pptx", "ppt", "hwp", "txt", "md", "csv",
-    "png", "jpg", "jpeg", "gif", "webp", "heic", "svg", "psd", "raw",
-    "mp4", "mov", "mkv", "avi", "mp3", "wav", "m4a", "flac",
+    "dmg", "pkg", "zip", "tar", "gz", "tgz", "7z", "rar", "alz",
+    "pdf", "docx", "doc", "xlsx", "xls", "pptx", "ppt", "hwp", "hwpx", "txt", "md", "csv", "tsv",
+    "odt", "ods", "odp", "odg", "rtf", "ofd", "wps", "wpt", "jtd", "jtt", "caj",
+    "json", "jsonl", "html", "htm", "toml", "yaml", "yml", "xml", "parquet", "sqlite",
+    "png", "jpg", "jpeg", "gif", "webp", "heic", "svg", "psd", "raw", "xcf", "blend", "kra", "indd",
+    "mp4", "mov", "mkv", "avi", "mp3", "wav", "m4a", "flac", "ogg", "opus", "webm",
     "crdownload", "download", "part",
 }
 
