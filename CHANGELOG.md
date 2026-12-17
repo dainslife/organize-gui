@@ -20,8 +20,9 @@
   - `organize_gui/gui.py`: Tkinter/ttk 네이티브 macOS GUI(상단 툴바, 자연어 규칙 생성 바, LLM/하네스 설정 모달, 다중 선택·우클릭 컨텍스트 메뉴 규칙 목록, 선택 범위 시뮬레이션/실행, 규칙 편집기/전체 YAML/한글 사용 매뉴얼 탭, 비동기 실행 콘솔, **팻핑거 3회 경고 가드**). 팻핑거 가드: **미승인** 위험 규칙의 생성(원문 YAML·프리셋·레시피·복제·자동 생성·저장)은 매번 무조건 3연속 `askyesno(default=NO)`; 실행(전체·선택·우클릭) 3연속 확인 후 `approve_rule`로 `[허가 됨]` 태그·파일 저장, 승인된 규칙은 이후 가드 생략(일반 실행 확인 1회는 유지); 시뮬레이션 코드 실행 위험·루틴 등록은 미승인 규칙만 3연속 경고. 하네스 설정 UI: `제작자 제공`/`사용자 정의` 라디오, 제작자 제공 선택 시 사용자 정의 영역(경로 Entry·찾기/생성 버튼·안내) `disabled` + `overstrike` 폰트 + `#999999`; 상태 새로고침/경로 입력은 사용자 정의 파일을 **실행하지 않음**; 저장과 자연어 생성(`_generate_rule_from_nl`) 시 사용자 정의 하네스면 실행 전 3회 경고(취소 시 로드·실행 없음). `_custom_harness_dir = migrated_config_path("harnesses")`, `_approvals_path = migrated_config_path("approved_rules.json")`; 매뉴얼 탭은 `render_markdown`으로 렌더링
   - `organize_gui/fsutil.py`: 원자적 파일 쓰기(`atomic_write_text/bytes`, 비밀 파일은 생성 시점부터 `0600`), 홈 경로 축약(`contract_home`), 로그 끝부분 읽기(`read_tail`) 공용 헬퍼
   - `organize_gui/cli.py`, `organize_gui/__main__.py`: CLI 진입점
-  - `scripts/build_app.py`: 순수 Python PNG/ICNS 아이콘 생성 + 자체 번들(`Contents/Resources/app/organize_gui` 및 `organize_harness`)을 포함한 `Organize GUI.app` 빌드 스크립트. 번들된 `organize_harness`가 매니페스트 SHA-256과 다르면 빌드 실패
+  - `scripts/build_app.py`: 순수 Python PNG/ICNS 아이콘 생성 + 자체 번들(`Contents/Resources/app/organize_gui` 및 `organize_harness`)을 포함한 `Organize GUI.app` 빌드 스크립트. 번들에는 **런타임 `.py` 모듈과 `harness_manifest.json`만** 복사(테스트·문서·캐시·데모·패키징 메타데이터 제외, `_copy_runtime_package`), 필수 런타임 파일 누락 시 실패. 번들된 `organize_harness`가 매니페스트 SHA-256과 다르면 빌드 실패
   - `scripts/update_harness_integrity.py`: 설치된 외부 `organize_harness`(저장소 밖인지 검증)의 해시·버전으로 `organize_gui/harness_manifest.json` 재생성. 하네스 저장소에서 새 태그를 내고 앱의 `pyproject.toml`/CI 핀을 올린 뒤 실행
+  - `pyproject.toml` / `MANIFEST.in`: 휠·sdist에는 기능에 필요한 `organize_gui` 런타임 모듈과 `harness_manifest.json`(package-data로 명시)만 포함. `MANIFEST.in`은 sdist에서 `tests/`·`docs/`·`scripts/`·`.github/`·캐시를 제외. `.gitignore`는 `Organize GUI.app/`·`*.dmg`·`dist/`·`시연/`·`.scratch/`·`.superpowers/`·캐시/로컬 환경/비밀·로그·백업을 제외(데모 영상은 추적 해제)
 - **수정 후 필수 검증 절차**
   1. `python3 -m pip install "organize-harness @ git+https://github.com/dainslife/organize-harness.git@v1.0.0"` 후 `python3 -m unittest discover -s tests -v` (하네스는 앱 저장소 밖의 설치된 외부 의존성이어야 함; CI `.github/workflows/test.yml`도 같은 Git 태그를 설치)
   2. 하네스 새 버전을 낼 때: 별도 저장소 `dainslife/organize-harness`에서 버전 커밋·태그 → 앱 `pyproject.toml`·CI의 Git 태그 핀 갱신 → 새 의존성 설치 → `python3 scripts/update_harness_integrity.py`로 `organize_gui/harness_manifest.json` 갱신 (매니페스트를 갱신하지 않으면 앱이 무결성 오류로 하네스를 거부함)
@@ -31,7 +32,11 @@
 
 ## [Unreleased]
 
-### Added
+## [0.10.0] - 2026-12-17
+
+### Changed
+- **버전 `0.9.2` → `0.10.0`**: 규칙 생성 하네스를 별도 GitHub 저장소 [`dainslife/organize-harness`](https://github.com/dainslife/organize-harness)의 `organize-harness v1.0.0`(API v1, `v1.0.0` 태그 고정, SHA-256 매니페스트 검증)으로 완전 분리하고, 팻핑거 가드 승인(`[허가 됨]`)·사용자 정의 하네스·매뉴얼 Markdown 렌더링을 추가한 릴리스. 앱 저장소에는 하네스 소스가 없으며 배포물에는 기능에 필요한 런타임 코드·매니페스트만 포함
+- **배포 빌드 최소화**: macOS 앱 번들과 Python 패키지에 런타임에 필요한 모듈·`harness_manifest.json`만 포함(테스트·데모 영상·개발 문서·캐시·설치 파일 제외)
 - **사용 매뉴얼 Markdown 렌더링**: 매뉴얼 탭이 원문 Markdown을 그대로 보여 주던 문제를 수정. `markdown_view.py`가 제목(`#`/`##`, 강조 색·굵기·구분선), `**굵게**`, `` `코드` ``(고정폭+배경), 불릿/번호 목록(중첩 들여쓰기), 인용, 코드 블록, `---`를 Tk Text 태그로 렌더링. 매뉴얼 본문을 Markdown으로 재구성하고 핵심 버튼·3회 경고·허가 됨·사용자 정의 하네스 안내를 **강조**; 8장 팻핑거 승인/허가 규칙과 9장 하네스 선택 UI·사용자 정의 하네스 팻핑거를 한/영/일 3개 언어로 갱신. 언어 전환 시 재렌더링
 - **규칙 목록 다중 선택**: 클릭(단일), `⌘`/`Ctrl`+클릭(토글), `Shift`+클릭(기준 규칙부터 범위), `Cmd/Ctrl+A`(전체 선택), `Esc`/빈 영역 클릭(선택 해제). 하단 ON/OFF·이동·복제·삭제 버튼이 선택 규칙 전체에 적용됩니다
 - **규칙 우클릭 메뉴**: 이 규칙만 검사/시뮬레이션/실행, 이름 변경, 복제, 활성/비활성(다중 선택 시 모두 활성/비활성), 위/아래 이동, 삭제. 다중 선택 안의 규칙을 우클릭하면 선택을 유지하고, 밖의 규칙을 우클릭하면 그 규칙만 선택

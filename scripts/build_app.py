@@ -138,6 +138,35 @@ def _build_icns(dest_icns: Path) -> None:
     dest_icns.write_bytes(b"icns" + struct.pack(">I", 8 + len(body)) + body)
 
 
+def _copy_runtime_package(source: Path, destination: Path, *, extra_files: tuple[str, ...] = ()) -> None:
+    """Copy only runtime Python modules (and selected data) into the bundle.
+
+    Tests, docs, caches, demo artifacts and packaging metadata never belong in
+    the shipped app, even if they appear beside the source package.
+    """
+    if not source.is_dir():
+        raise SystemExit(f"Runtime package directory is missing: {source}")
+    destination.mkdir(parents=True, exist_ok=True)
+    copied = 0
+    for path in sorted(source.rglob("*.py")):
+        relative = path.relative_to(source)
+        if any(part in {"__pycache__", "tests", "test"} for part in relative.parts):
+            continue
+        target = destination / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(path, target)
+        copied += 1
+    for name in extra_files:
+        origin = source / name
+        if not origin.is_file():
+            raise SystemExit(f"Required runtime file is missing: {origin}")
+        target = destination / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(origin, target)
+    if copied == 0:
+        raise SystemExit(f"No runtime Python modules found in {source}")
+
+
 def build_app() -> Path:
     if APP_BUNDLE.exists():
         shutil.rmtree(APP_BUNDLE)
@@ -150,12 +179,16 @@ def build_app() -> Path:
     macos_dir.mkdir(parents=True)
     resources_dir.mkdir(parents=True)
 
-    # Bundle organize_gui source package inside Contents/Resources/app/organize_gui
-    shutil.copytree(
+    # Bundle only runtime organize_gui modules + the pinned manifest. Tests,
+    # docs, caches, demo material and packaging metadata are never copied.
+    _copy_runtime_package(
         ROOT / "organize_gui",
         bundled_app_dir / "organize_gui",
-        ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "*.pyo"),
+        extra_files=("harness_manifest.json",),
     )
+    for required in ("gui.py", "__main__.py", "harness_runtime.py", "harness_manifest.json"):
+        if not (bundled_app_dir / "organize_gui" / required).is_file():
+            raise SystemExit(f"Runtime package is incomplete: missing organize_gui/{required}")
 
     # The harness lives in a separate Git repository and is installed as an
     # external dependency. Locate the installed package (never a copy inside
@@ -174,11 +207,7 @@ def build_app() -> Path:
             "organize_harness must come from the external dependency, not from this repo: "
             f"{harness_src}"
         )
-    shutil.copytree(
-        harness_src,
-        bundled_app_dir / "organize_harness",
-        ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "*.pyo"),
-    )
+    _copy_runtime_package(harness_src, bundled_app_dir / "organize_harness")
     manifest = load_harness_manifest(HARNESS_MANIFEST_PATH)
     bundled_digest = compute_harness_digest(bundled_app_dir / "organize_harness")
     if bundled_digest != manifest["sha256"]:

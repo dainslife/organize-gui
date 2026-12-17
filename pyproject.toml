@@ -31,3 +31,7 @@ include = ["organize_gui*"]
 
 [tool.setuptools.dynamic]
 version = {attr = "organize_gui.__version__"}
+
+# Runtime data required by the installed package (do not omit from wheels).
+[tool.setuptools.package-data]
+organize_gui = ["harness_manifest.json"]
