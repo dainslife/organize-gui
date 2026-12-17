@@ -10,6 +10,11 @@ requires-python = ">=3.10"
 dynamic = ["version"]
 dependencies = [
     "PyYAML>=6.0.4",
+    # Standalone external harness, published from its own repository:
+    # https://github.com/dainslife/organize-harness (PyPI: organize-harness).
+    # Exact version pin; the app also verifies the installed package against
+    # harness_manifest.json (SHA-256) and fails closed on mismatch.
+    "organize-harness==1.0.0",
 ]
 
 [project.optional-dependencies]
@@ -27,3 +32,7 @@ include = ["organize_gui*"]
 
 [tool.setuptools.dynamic]
 version = {attr = "organize_gui.__version__"}
+
+# Runtime data required by the installed package (do not omit from wheels).
+[tool.setuptools.package-data]
+organize_gui = ["harness_manifest.json"]

@@ -1,18 +1,49 @@
-# Build artifacts (rebuild with: python3 scripts/build_app.py)
+# Build artifacts / installers (rebuild with: python3 scripts/build_app.py)
 Organize GUI.app/
+*.app/
+dist/
+build/
+*.dmg
+*.pkg
+*.zip
 
-# Python
+# Local-only demo material and tooling state (not for publication)
+시연/
+.scratch/
+.superpowers/
+
+# Python caches / environments / packaging metadata
 __pycache__/
 *.py[cod]
+*$py.class
 *.egg-info/
-build/
-dist/
-
-# macOS
-.DS_Store
-
-# Local tooling
+.eggs/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
 .venv/
+venv/
+env/
 
-# Release artifacts
-*.dmg
+# macOS system files
+.DS_Store
+._*
+.AppleDouble
+.LSOverride
+.Spotlight-V100
+.Trashes
+
+# Editors
+.idea/
+.vscode/
+*.swp
+*~
+
+# Local config / secrets / logs / backups
+.env
+.env.*
+*.log
+*.bak

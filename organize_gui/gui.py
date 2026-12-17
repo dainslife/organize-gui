@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import copy
 import queue
+import sys
 import threading
 import tkinter as tk
 import webbrowser
 from functools import partial
 from pathlib import Path
-from tkinter import filedialog, messagebox, scrolledtext, ttk
+from tkinter import filedialog, messagebox, scrolledtext, simpledialog, ttk
 from typing import Any, Callable
 
 import yaml
@@ -20,14 +21,32 @@ from organize_gui.config import (
     COMMON_ACTIONS,
     CommandResult,
     COMMON_FILTERS,
+    build_rules_config_text,
     dump_yaml,
     load_config,
     load_config_safely,
+    migrated_config_path,
     normalize_rule,
     run_organize_command,
     save_config,
 )
 from organize_gui.fsutil import contract_home
+from organize_gui.fatfinger import (
+    approve_rule,
+    is_approved,
+    load_approvals,
+    save_approvals,
+)
+from organize_gui.markdown_view import render_markdown
+from organize_gui.harness_runtime import (
+    HarnessError,
+    HarnessSettings,
+    assess_rule_risk,
+    create_custom_harness_file,
+    load_harness,
+    load_harness_settings,
+    save_harness_settings,
+)
 from organize_gui.engine import (
     EngineInfo,
     EngineSource,
@@ -35,6 +54,19 @@ from organize_gui.engine import (
     load_custom_engine_path,
     resolve_engine,
     save_custom_engine_path,
+)
+from organize_gui.rule_selection import (
+    RuleSelection,
+    bulk_enabled_value,
+    click as selection_click,
+    duplicate_plan,
+    focus_index,
+    move_focus,
+    move_order,
+    right_click as selection_right_click,
+    select_all,
+    selection_after_delete,
+    selection_after_duplicate,
 )
 from organize_gui.nl_parser import (
     DEFAULT_MODELS,
@@ -133,9 +165,23 @@ class OrganizeGUI(tk.Tk):
         self.config_path = config_path
         self.data, self.file_existed, self.load_error = load_config_safely(config_path)
         self.data["rules"] = [normalize_rule(r) for r in self.data.get("rules", [])]
-        self.selected_index: int | None = 0 if self.data["rules"] else None
+        has_rules = bool(self.data["rules"])
+        # selected_indices = rows highlighted in the list (empty -> whole config).
+        # selected_index  = primary rule shown in the form / shift anchor.
+        self.selected_index: int | None = 0 if has_rules else None
+        self.selected_indices: list[int] = [0] if has_rules else []
+        self.selection_anchor: int | None = 0 if has_rules else None
+        self._context_rule_index: int | None = None
         self.dirty = not self.file_existed
         self._loading_form = False
+        # Fat-finger approvals are content-addressed and persisted outside
+        # config.yaml. Only an actual confirmed execution marks a rule
+        # "[허가 됨]"; approved rules skip later fat-finger warnings.
+        self._approvals_path = migrated_config_path("approved_rules.json")
+        self.approvals: dict[str, dict[str, Any]] = load_approvals(self._approvals_path)
+        # Custom harness templates are generated under the app's config area
+        # (~/.config/organize-gui/harnesses/).
+        self._custom_harness_dir = migrated_config_path("harnesses")
         self._running_cmd = False
         self.lang = load_language()
         self.llm_settings = load_llm_settings()
@@ -306,14 +352,36 @@ class OrganizeGUI(tk.Tk):
             exportselection=False,
             font=("SF Pro Text", 12),
             activestyle="none",
-            selectmode=tk.SINGLE,
+            selectmode=tk.EXTENDED,
             width=28,
         )
         list_scroll = ttk.Scrollbar(list_wrap, orient=tk.VERTICAL, command=self.rule_listbox.yview)
         self.rule_listbox.configure(yscrollcommand=list_scroll.set)
         self.rule_listbox.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         list_scroll.pack(side=tk.RIGHT, fill=tk.Y)
-        self.rule_listbox.bind("<<ListboxSelect>>", self._on_rule_select)
+
+        # Selection is owned by RuleSelection (not Tk's built-in bindings) so
+        # clicking immediately repaints the highlight, Command/Shift work the
+        # same on every Tk build, and right-click can preserve a multi-select.
+        self.rule_listbox.bind("<Button-1>", self._on_rule_click)
+        self.rule_listbox.bind("<Shift-Button-1>", self._on_rule_shift_click)
+        self.rule_listbox.bind("<Command-Button-1>", self._on_rule_toggle_click)
+        if sys.platform == "darwin":
+            # macOS: Control-click is the traditional secondary click.
+            self.rule_listbox.bind("<Control-Button-1>", self._on_rule_context_menu)
+        else:
+            self.rule_listbox.bind("<Control-Button-1>", self._on_rule_toggle_click)
+        self.rule_listbox.bind("<Button-2>", self._on_rule_context_menu)
+        self.rule_listbox.bind("<Button-3>", self._on_rule_context_menu)
+        self.rule_listbox.bind("<Command-a>", self._select_all_rules)
+        self.rule_listbox.bind("<Control-a>", self._select_all_rules)
+        self.rule_listbox.bind("<Escape>", lambda _e: self._clear_rule_selection())
+        self.rule_listbox.bind("<Up>", lambda _e: self._move_focus(-1, extend=False))
+        self.rule_listbox.bind("<Down>", lambda _e: self._move_focus(1, extend=False))
+        self.rule_listbox.bind("<Shift-Up>", lambda _e: self._move_focus(-1, extend=True))
+        self.rule_listbox.bind("<Shift-Down>", lambda _e: self._move_focus(1, extend=True))
+        self.rule_listbox.bind("<Home>", lambda _e: self._focus_rule(0))
+        self.rule_listbox.bind("<End>", lambda _e: self._focus_rule(len(self.rules) - 1))
 
         list_btns = ttk.Frame(left_frame, padding=(0, 6, 0, 0))
         list_btns.pack(fill=tk.X)
@@ -525,8 +593,14 @@ class OrganizeGUI(tk.Tk):
             pady=10,
         )
         self.manual_box.pack(fill=tk.BOTH, expand=True)
-        self.manual_box.insert("1.0", get_manual(self.lang))
+        self._render_manual()
+
+    def _render_manual(self) -> None:
+        """Render the Markdown manual into the read-only Tk text widget."""
+        self.manual_box.configure(state=tk.NORMAL)
+        render_markdown(self.manual_box, get_manual(self.lang))
         self.manual_box.configure(state=tk.DISABLED)
+        self.manual_box.yview_moveto(0.0)
 
     def _bind_shortcuts(self) -> None:
         self.bind("<Command-s>", lambda _e: self._save())
@@ -541,11 +615,58 @@ class OrganizeGUI(tk.Tk):
         self.dirty = dirty
         self._update_header()
 
+    # --- rule list selection / highlight ---------------------------------
+
+    def _selection_state(self) -> RuleSelection:
+        return RuleSelection(
+            tuple(self.selected_indices),
+            self.selection_anchor,
+            self.selected_index,
+        ).sanitized(len(self.rules))
+
+    def _apply_selection_state(self, selection: RuleSelection) -> None:
+        state = selection.sanitized(len(self.rules))
+        self.selected_indices = list(state.selected)
+        self.selection_anchor = state.anchor
+        self.selected_index = state.primary
+
+    def _render_rule_selection(self) -> None:
+        """Make the Listbox highlight match our selection state immediately."""
+        self.rule_listbox.selection_clear(0, tk.END)
+        for index in self.selected_indices:
+            if 0 <= index < len(self.rules):
+                self.rule_listbox.selection_set(index)
+        if self.selected_index is not None and 0 <= self.selected_index < len(self.rules):
+            self.rule_listbox.activate(self.selected_index)
+            self.rule_listbox.see(self.selected_index)
+
+    def _refresh_list_buttons(self) -> None:
+        # With no selection the list buttons are no-ops; disable them visibly.
+        state = tk.NORMAL if self.selected_indices else tk.DISABLED
+        for btn in (self.btn_on_off, self.btn_up, self.btn_down, self.btn_duplicate, self.btn_delete):
+            btn.configure(state=state)
+
+    def _refresh_action_labels(self) -> None:
+        """Simulate/Run buttons say whether they target selected rules or all."""
+        if not hasattr(self, "btn_sim"):
+            return
+        count = len(self.selected_indices)
+        if count:
+            self.btn_sim.configure(text=tr(self.lang, "btn_sim_selected", n=count))
+            self.btn_run.configure(text=tr(self.lang, "btn_run_selected", n=count))
+        else:
+            self.btn_sim.configure(text=tr(self.lang, "btn_sim_all"))
+            self.btn_run.configure(text=tr(self.lang, "btn_run_all"))
+
     def _refresh_rule_list(self) -> None:
+        # Rules may have been replaced/removed; drop stale indices first.
+        self._apply_selection_state(self._selection_state())
         self.rule_listbox.delete(0, tk.END)
         for idx, rule in enumerate(self.rules):
             enabled = rule.get("enabled", True) is not False
             prefix = "[ON]  " if enabled else "[OFF] "
+            if is_approved(rule, self.approvals):
+                prefix += tr(self.lang, "approved_tag") + " "
             name = str(rule.get("name") or f"Rule #{idx + 1}")
             self.rule_listbox.insert(tk.END, prefix + name)
             if not enabled:
@@ -556,15 +677,98 @@ class OrganizeGUI(tk.Tk):
             self.rule_listbox.itemconfig(0, foreground="#999999")
 
         self.rule_count_var.set(tr(self.lang, "rules_count", n=len(self.rules)))
-        if self.selected_index is not None and 0 <= self.selected_index < len(self.rules):
-            self.rule_listbox.selection_clear(0, tk.END)
-            self.rule_listbox.selection_set(self.selected_index)
-            self.rule_listbox.see(self.selected_index)
+        self._render_rule_selection()
+        self._refresh_list_buttons()
+        self._refresh_action_labels()
 
-        # No rules → list mutations are no-ops; show that instead of silent clicks.
-        state = tk.NORMAL if self.rules else tk.DISABLED
-        for btn in (self.btn_on_off, self.btn_up, self.btn_down, self.btn_duplicate, self.btn_delete):
-            btn.configure(state=state)
+    def _rule_index_at(self, y: int) -> int | None:
+        """Map a widget y coordinate to a rule row, or None for empty space."""
+        if not self.rules:
+            return None
+        index = self.rule_listbox.nearest(y)
+        if not (0 <= index < len(self.rules)):
+            return None
+        bbox = self.rule_listbox.bbox(index)
+        if not bbox:
+            return None
+        _x, top, _width, height = bbox
+        return index if top <= y < top + height else None
+
+    def _apply_click_selection(self, new_selection: RuleSelection) -> bool:
+        """Sync the old form, apply the new selection and repaint immediately.
+
+        The old code let a list rebuild from ``_sync_form_to_state`` reselect
+        the previous index, which is why the highlight trailed the click.
+        Rebuilding here happens only after the new selection state is set.
+        """
+        old_primary = self.selected_index
+        if not self._sync_form_to_state(refresh=False):
+            self._render_rule_selection()
+            return False
+        self._apply_selection_state(new_selection)
+        self._refresh_rule_list()
+        if self.selected_index != old_primary:
+            self._load_selected_rule_to_form()
+        return True
+
+    def _on_rule_click(self, event: Any) -> str:
+        self.rule_listbox.focus_set()
+        index = self._rule_index_at(event.y)
+        if index is None:
+            self._clear_rule_selection()
+            return "break"
+        current = self._selection_state()
+        self._apply_click_selection(selection_click(current, index, len(self.rules)))
+        return "break"
+
+    def _on_rule_shift_click(self, event: Any) -> str:
+        self.rule_listbox.focus_set()
+        index = self._rule_index_at(event.y)
+        if index is None:
+            return "break"
+        current = self._selection_state()
+        self._apply_click_selection(
+            selection_click(current, index, len(self.rules), extend=True)
+        )
+        return "break"
+
+    def _on_rule_toggle_click(self, event: Any) -> str:
+        self.rule_listbox.focus_set()
+        index = self._rule_index_at(event.y)
+        if index is None:
+            return "break"
+        current = self._selection_state()
+        self._apply_click_selection(
+            selection_click(current, index, len(self.rules), toggle=True)
+        )
+        return "break"
+
+    def _select_all_rules(self, _event: Any = None) -> str:
+        if self.rules:
+            self._apply_click_selection(select_all(self._selection_state(), len(self.rules)))
+        return "break"
+
+    def _clear_rule_selection(self) -> str:
+        # Clearing the selection is how you run the whole config from the
+        # top buttons: the forms clear and the buttons switch to "전체 …".
+        self._apply_click_selection(RuleSelection())
+        return "break"
+
+    def _move_focus(self, delta: int, *, extend: bool) -> str:
+        if self.rules:
+            state = move_focus(
+                self._selection_state(), delta, len(self.rules), extend=extend
+            )
+            self._apply_click_selection(state)
+        return "break"
+
+    def _focus_rule(self, index: int, *, extend: bool = False) -> str:
+        if self.rules:
+            state = focus_index(
+                self._selection_state(), index, len(self.rules), extend=extend
+            )
+            self._apply_click_selection(state)
+        return "break"
 
     def _load_selected_rule_to_form(self) -> None:
         self._loading_form = True
@@ -603,7 +807,7 @@ class OrganizeGUI(tk.Tk):
         finally:
             self._loading_form = False
 
-    def _sync_form_to_state(self) -> bool:
+    def _sync_form_to_state(self, *, refresh: bool = True) -> bool:
         if self._loading_form or self.selected_index is None:
             return True
         if not (0 <= self.selected_index < len(self.rules)):
@@ -658,23 +862,182 @@ class OrganizeGUI(tk.Tk):
         # mark the file unsaved (and trigger the quit/auto-save prompts).
         if rule != before:
             self._set_dirty(True)
-            self._refresh_rule_list()
+            if refresh:
+                self._refresh_rule_list()
         return True
 
-    def _on_rule_select(self, _event: Any = None) -> None:
-        sel = self.rule_listbox.curselection()
-        if not sel or not self.rules:
+    # --- rule context menu ----------------------------------------------
+
+    def _rule_display_name(self, index: int) -> str:
+        if 0 <= index < len(self.rules):
+            return str(self.rules[index].get("name") or f"Rule #{index + 1}")
+        return f"Rule #{index + 1}"
+
+    def _rule_names_summary(self, indices: list[int], limit: int = 5) -> str:
+        names = [self._rule_display_name(i) for i in indices if 0 <= i < len(self.rules)]
+        if len(names) > limit:
+            names = names[:limit] + ["…"]
+        return "\n".join(f"• {name}" for name in names)
+
+    def _on_rule_context_menu(self, event: Any) -> str:
+        self.rule_listbox.focus_set()
+        index = self._rule_index_at(event.y)
+        if index is None or not self.rules:
+            return "break"
+        current = self._selection_state()
+        if index not in current.selected:
+            # Right-clicking outside a multi-selection targets just that row;
+            # inside it, keep the whole selection for batch menu commands.
+            if not self._apply_click_selection(
+                selection_right_click(current, index, len(self.rules))
+            ):
+                return "break"
+        menu = self._build_rule_context_menu(index)
+        try:
+            menu.tk_popup(event.x_root, event.y_root)
+        finally:
+            menu.grab_release()
+        return "break"
+
+    def _build_rule_context_menu(self, context_index: int) -> tk.Menu:
+        menu = tk.Menu(self, tearoff=False)
+        state = self._selection_state()
+        batch = list(state.selected) or [context_index]
+        count = len(batch)
+        total = len(self.rules)
+
+        run_state = tk.DISABLED if self._running_cmd else tk.NORMAL
+        menu.add_command(
+            label=tr(self.lang, "menu_check_rule"),
+            state=run_state,
+            command=lambda: self._run_organize_rules("check", [context_index]),
+        )
+        menu.add_command(
+            label=tr(self.lang, "menu_sim_rule"),
+            state=run_state,
+            command=lambda: self._run_organize_rules("sim", [context_index]),
+        )
+        menu.add_command(
+            label=tr(self.lang, "menu_run_rule"),
+            state=run_state,
+            command=lambda: self._run_organize_rules("run", [context_index]),
+        )
+        menu.add_separator()
+
+        rename_state = tk.NORMAL if count == 1 else tk.DISABLED
+        menu.add_command(
+            label=tr(self.lang, "menu_rename"),
+            state=rename_state,
+            command=lambda: self._rename_rule(context_index),
+        )
+        menu.add_command(
+            label=tr(self.lang, "menu_duplicate_many", n=count)
+            if count > 1
+            else tr(self.lang, "menu_duplicate"),
+            command=self._duplicate_rule,
+        )
+
+        enabled_flags = [
+            self.rules[i].get("enabled", True) is not False
+            for i in batch
+            if 0 <= i < len(self.rules)
+        ]
+        all_enabled = bool(enabled_flags) and all(enabled_flags)
+        all_disabled = not any(enabled_flags)
+        if count == 1:
+            if all_enabled:
+                menu.add_command(
+                    label=tr(self.lang, "menu_deactivate"),
+                    command=lambda: self._set_rules_enabled(batch, False),
+                )
+            else:
+                menu.add_command(
+                    label=tr(self.lang, "menu_activate"),
+                    command=lambda: self._set_rules_enabled(batch, True),
+                )
+        else:
+            if not all_disabled:
+                menu.add_command(
+                    label=tr(self.lang, "menu_deactivate_all"),
+                    command=lambda: self._set_rules_enabled(batch, False),
+                )
+            if not all_enabled:
+                menu.add_command(
+                    label=tr(self.lang, "menu_activate_all"),
+                    command=lambda: self._set_rules_enabled(batch, True),
+                )
+        menu.add_separator()
+
+        identity = tuple(range(total))
+        up_enabled = move_order(state, -1, total)[0] != identity
+        down_enabled = move_order(state, 1, total)[0] != identity
+        menu.add_command(
+            label=tr(self.lang, "menu_move_up"),
+            state=tk.NORMAL if up_enabled else tk.DISABLED,
+            command=lambda: self._move_rule(-1),
+        )
+        menu.add_command(
+            label=tr(self.lang, "menu_move_down"),
+            state=tk.NORMAL if down_enabled else tk.DISABLED,
+            command=lambda: self._move_rule(1),
+        )
+        menu.add_separator()
+
+        menu.add_command(
+            label=tr(self.lang, "menu_delete_many", n=count)
+            if count > 1
+            else tr(self.lang, "menu_delete"),
+            command=self._delete_rule,
+        )
+        return menu
+
+    def _set_rules_enabled(self, indices: list[int], enabled: bool) -> None:
+        if not self._sync_form_to_state(refresh=False):
             return
-        next_idx = int(sel[0])
-        if next_idx == self.selected_index:
+        changed = False
+        for index in indices:
+            if not (0 <= index < len(self.rules)):
+                continue
+            rule = self.rules[index]
+            if (rule.get("enabled", True) is not False) != enabled:
+                rule["enabled"] = enabled
+                changed = True
+        if changed:
+            self._set_dirty(True)
+        # Always rebuild: the suppressed sync above may also have edited the
+        # primary rule (name/tags) and the list labels need to follow.
+        self._refresh_rule_list()
+        if changed and self.selected_index is not None:
+            self._load_selected_rule_to_form()
+
+    def _rename_rule(self, index: int) -> None:
+        if not (0 <= index < len(self.rules)):
             return
-        if not self._sync_form_to_state():
-            if self.selected_index is not None:
-                self.rule_listbox.selection_clear(0, tk.END)
-                self.rule_listbox.selection_set(self.selected_index)
+        if not self._sync_form_to_state(refresh=False):
             return
-        self.selected_index = next_idx
-        self._load_selected_rule_to_form()
+        old_name = self._rule_display_name(index)
+        new_name = simpledialog.askstring(
+            tr(self.lang, "rename_title"),
+            tr(self.lang, "rename_prompt"),
+            initialvalue=old_name,
+            parent=self,
+        )
+        if new_name is None:
+            self._refresh_rule_list()
+            return
+        new_name = new_name.strip()
+        if not new_name:
+            self._refresh_rule_list()
+            messagebox.showwarning(tr(self.lang, "rename_title"), tr(self.lang, "rename_empty"))
+            return
+        if new_name == old_name:
+            self._refresh_rule_list()
+            return
+        self.rules[index]["name"] = new_name
+        if index == self.selected_index:
+            self.var_name.set(new_name)
+        self._set_dirty(True)
+        self._refresh_rule_list()
 
     def _on_tab_changed(self, _event: Any = None) -> None:
         current = self.notebook.index(self.notebook.select())
@@ -685,17 +1048,177 @@ class OrganizeGUI(tk.Tk):
         elif current == 0:
             self._load_selected_rule_to_form()
 
-    def _apply_raw_yaml(self) -> bool:
+    # --- fat-finger guard: 3-step warning for irreversible / ruinous rules ---
+
+    def _catastrophic_rules(
+        self, rules: list[Any], *, enabled_only: bool = False
+    ) -> list[tuple[dict[str, Any], Any]]:
+        out: list[tuple[dict[str, Any], Any]] = []
+        for rule in rules:
+            if not isinstance(rule, dict):
+                continue
+            if enabled_only and rule.get("enabled", True) is False:
+                continue
+            assessment = assess_rule_risk(rule, home=Path.home())
+            if assessment.catastrophic:
+                out.append((rule, assessment))
+        return out
+
+    def _unapproved_dangerous_rules(
+        self, rules: list[Any], *, enabled_only: bool = False
+    ) -> list[tuple[dict[str, Any], Any]]:
+        return [
+            (rule, assessment)
+            for rule, assessment in self._catastrophic_rules(rules, enabled_only=enabled_only)
+            if not is_approved(rule, self.approvals)
+        ]
+
+    def _approve_rules(self, dangerous: list[tuple[dict[str, Any], Any]]) -> bool:
+        """Mark rules approved after a confirmed execution and show the tag."""
+        changed = False
+        for rule, _assessment in dangerous:
+            if approve_rule(rule, self.approvals):
+                changed = True
+        if changed:
+            try:
+                save_approvals(self._approvals_path, self.approvals)
+            except Exception:  # noqa: BLE001 — approval still applies this session
+                pass
+            self._refresh_rule_list()
+        return changed
+
+    def _confirm_three_warnings(
+        self, details: str, context_key: str, *, extra_note: str = ""
+    ) -> bool:
+        """Show three consecutive No-default confirmations; any cancel aborts."""
+        if extra_note:
+            details = (details + "\n\n" + extra_note).strip()
+        title = tr(self.lang, "danger_title")
+        context = tr(self.lang, context_key)
+        for step in (1, 2, 3):
+            body = tr(self.lang, "danger_body", context=context, step=step, details=details)
+            if not messagebox.askyesno(
+                title,
+                body,
+                icon=messagebox.WARNING,
+                default=messagebox.NO,
+            ):
+                return False
+        return True
+
+    def _confirm_catastrophic_rules(
+        self,
+        dangerous: list[tuple[dict[str, Any], Any]],
+        context_key: str,
+        *,
+        extra_note: str = "",
+    ) -> bool:
+        if not dangerous:
+            return True
+        lines: list[str] = []
+        for rule, assessment in dangerous:
+            name = str(rule.get("name") or "Rule")
+            lines.append(f"• {name}")
+            if assessment.permanent_loss:
+                lines.append(tr(self.lang, "danger_permanent_heading"))
+                for code in assessment.permanent_loss:
+                    lines.append("  - " + tr(self.lang, f"danger_reason_{code}"))
+            if assessment.other_catastrophic:
+                lines.append(tr(self.lang, "danger_other_heading"))
+                for code in assessment.other_catastrophic:
+                    lines.append("  - " + tr(self.lang, f"danger_reason_{code}"))
+            lines.append("")
+        return self._confirm_three_warnings(
+            "\n".join(lines).rstrip(), context_key, extra_note=extra_note
+        )
+
+    def _confirm_custom_harness(self, path: str) -> bool:
+        """3-step fat-finger warning before executing a user-authored harness."""
+        details = (
+            f"• {tr(self.lang, 'harness_custom_radio')}: {path or '-'}\n"
+            + tr(self.lang, "danger_reason_custom_harness")
+        )
+        return self._confirm_three_warnings(details, "danger_context_custom")
+
+    def _guard_created_rules(self, rules: list[Any]) -> bool:
+        """Warn on every creation of a dangerous, not-yet-approved rule."""
+        dangerous = self._unapproved_dangerous_rules(rules)
+        if not dangerous:
+            return True
+        return self._confirm_catastrophic_rules(dangerous, "danger_context_create")
+
+    def _confirm_for_run(
+        self, rules: list[Any], *, extra_note: str = ""
+    ) -> tuple[bool, bool]:
+        """Warn for unapproved dangerous rules and approve them on confirmation.
+
+        Returns (allowed, had_danger). An already-approved dangerous rule has
+        no fat-finger guard, so ``had_danger`` is False and the normal single
+        run confirmation still applies.
+        """
+        dangerous = self._unapproved_dangerous_rules(rules, enabled_only=True)
+        if not dangerous:
+            return True, False
+        allowed = self._confirm_catastrophic_rules(
+            dangerous, "danger_context_run", extra_note=extra_note
+        )
+        if allowed:
+            # The user confirmed a real execution: attach "[허가 됨]" so future
+            # fat-finger checks skip this exact rule content.
+            self._approve_rules(dangerous)
+        return allowed, True
+
+    def _simulation_hazard_rules(self, rules: list[Any]) -> list[tuple[dict[str, Any], Any]]:
+        """Unapproved rules that can execute code or have side effects in simulate mode."""
+        hazards: list[tuple[dict[str, Any], Any]] = []
+        for rule in rules:
+            if not isinstance(rule, dict) or rule.get("enabled", True) is False:
+                continue
+            if is_approved(rule, self.approvals):
+                continue
+            assessment = assess_rule_risk(rule, home=Path.home())
+            if "python_filter" in assessment.permanent_loss:
+                hazards.append((rule, assessment))
+                continue
+            for action in rule.get("actions") or []:
+                if not isinstance(action, dict) or len(action) != 1:
+                    continue
+                name, value = next(iter(action.items()))
+                if (
+                    name in {"shell", "python"}
+                    and isinstance(value, dict)
+                    and bool(value.get("run_in_simulation"))
+                ):
+                    hazards.append((rule, assessment))
+                    break
+        return hazards
+
+    def _confirm_for_schedule(self, rules: list[Any]) -> bool:
+        dangerous = self._unapproved_dangerous_rules(rules, enabled_only=True)
+        if not dangerous:
+            return True
+        return self._confirm_catastrophic_rules(dangerous, "danger_context_schedule")
+
+    def _apply_raw_yaml(self, *, confirm: bool = True) -> bool:
         try:
             parsed = yaml.safe_load(self.txt_raw.get("1.0", tk.END))
             if not isinstance(parsed, dict) or not isinstance(parsed.get("rules"), list):
                 raise ValueError(tr(self.lang, "err_rules_list"))
             parsed["rules"] = [normalize_rule(r) for r in parsed["rules"]]
+            if confirm and not self._guard_created_rules(parsed["rules"]):
+                self._write_console(
+                    tr(self.lang, "danger_cancelled"), title=tr(self.lang, "danger_title")
+                )
+                return False
             self.data = parsed
             if self.rules:
-                self.selected_index = min(self.selected_index or 0, len(self.rules) - 1)
+                primary = min(
+                    self.selected_index if self.selected_index is not None else 0,
+                    len(self.rules) - 1,
+                )
+                self._apply_selection_state(RuleSelection((primary,), primary, primary))
             else:
-                self.selected_index = None
+                self._apply_selection_state(RuleSelection())
             self._set_dirty(True)
             self._refresh_rule_list()
             self._load_selected_rule_to_form()
@@ -723,13 +1246,27 @@ class OrganizeGUI(tk.Tk):
             return
         rule = self.rules[self.selected_index]
         entry: Any = name if sample is None else {name: copy.deepcopy(sample)}
+        candidate = copy.deepcopy(rule)
+        candidate.setdefault(field, []).append(copy.deepcopy(entry))
+        if not self._guard_created_rules([candidate]):
+            self._write_console(
+                tr(self.lang, "danger_cancelled"), title=tr(self.lang, "danger_title")
+            )
+            return
         rule.setdefault(field, []).append(entry)
         self._set_dirty(True)
         self._load_selected_rule_to_form()
 
     def _add_recipe_rule(self, template: dict[str, Any]) -> None:
-        self.rules.append(copy.deepcopy(template))
-        self.selected_index = len(self.rules) - 1
+        candidate = copy.deepcopy(template)
+        if not self._guard_created_rules([candidate]):
+            self._write_console(
+                tr(self.lang, "danger_cancelled"), title=tr(self.lang, "danger_title")
+            )
+            return
+        self.rules.append(candidate)
+        new_index = len(self.rules) - 1
+        self._apply_selection_state(RuleSelection((new_index,), new_index, new_index))
         self._set_dirty(True)
         self._refresh_rule_list()
         self._load_selected_rule_to_form()
@@ -754,59 +1291,108 @@ class OrganizeGUI(tk.Tk):
                 "actions": [{"echo": "Matched: {path}"}],
             }
         )
-        self.selected_index = len(self.rules) - 1
+        new_index = len(self.rules) - 1
+        self._apply_selection_state(RuleSelection((new_index,), new_index, new_index))
         self._set_dirty(True)
         self._refresh_rule_list()
         self._load_selected_rule_to_form()
+
+    def _effective_selection(self) -> list[int]:
+        if self.selected_indices:
+            return sorted(set(self.selected_indices))
+        if self.selected_index is not None and 0 <= self.selected_index < len(self.rules):
+            return [self.selected_index]
+        return []
 
     def _toggle_enabled(self) -> None:
-        if self.selected_index is None or not self.rules:
+        if not self._sync_form_to_state(refresh=False):
             return
-        rule = self.rules[self.selected_index]
-        rule["enabled"] = not (rule.get("enabled", True) is not False)
-        self._set_dirty(True)
-        self._refresh_rule_list()
-        self._load_selected_rule_to_form()
+        indices = [i for i in self._effective_selection() if 0 <= i < len(self.rules)]
+        if not indices:
+            self._refresh_rule_list()
+            return
+        states = [self.rules[i].get("enabled", True) is not False for i in indices]
+        self._set_rules_enabled(indices, bulk_enabled_value(states))
 
     def _duplicate_rule(self) -> None:
-        if self.selected_index is None or not self.rules:
+        if not self.rules:
             return
-        if not self._sync_form_to_state():
+        if not self._sync_form_to_state(refresh=False):
             return
-        cloned = copy.deepcopy(self.rules[self.selected_index])
-        cloned["name"] = f"{cloned.get('name', 'Rule')} (copy)"
-        self.rules.insert(self.selected_index + 1, cloned)
-        self.selected_index += 1
+        indices = [i for i in self._effective_selection() if 0 <= i < len(self.rules)]
+        if not indices:
+            self._refresh_rule_list()
+            return
+        state = RuleSelection(tuple(indices), self.selection_anchor, self.selected_index)
+        positions, copies = duplicate_plan(state, len(self.rules))
+        clones: list[dict[str, Any]] = []
+        for index in indices:
+            cloned = copy.deepcopy(self.rules[index])
+            cloned["name"] = f"{cloned.get('name', 'Rule')} (copy)"
+            clones.append(cloned)
+        if not self._guard_created_rules(clones):
+            self._write_console(
+                tr(self.lang, "danger_cancelled"), title=tr(self.lang, "danger_title")
+            )
+            return
+        for position, cloned in zip(positions, clones):
+            self.rules.insert(position, cloned)
+        self._apply_selection_state(selection_after_duplicate(copies))
         self._set_dirty(True)
         self._refresh_rule_list()
         self._load_selected_rule_to_form()
 
     def _delete_rule(self) -> None:
-        if self.selected_index is None or not self.rules:
+        if not self.rules:
             return
-        name = self.rules[self.selected_index].get("name", f"Rule #{self.selected_index + 1}")
-        if not messagebox.askyesno(tr(self.lang, "confirm_del_title"), tr(self.lang, "confirm_del_body", name=name)):
+        if not self._sync_form_to_state(refresh=False):
             return
-        self.rules.pop(self.selected_index)
-        self.selected_index = min(self.selected_index, len(self.rules) - 1) if self.rules else None
+        indices = [i for i in self._effective_selection() if 0 <= i < len(self.rules)]
+        if not indices:
+            self._refresh_rule_list()
+            return
+        if len(indices) == 1:
+            body = tr(self.lang, "confirm_del_body", name=self._rule_display_name(indices[0]))
+        else:
+            body = tr(
+                self.lang,
+                "confirm_del_multi_body",
+                n=len(indices),
+                rules=self._rule_names_summary(indices),
+            )
+        if not messagebox.askyesno(tr(self.lang, "confirm_del_title"), body):
+            # Reflect any form edits the suppressed sync may have made.
+            self._refresh_rule_list()
+            return
+        total = len(self.rules)
+        state = RuleSelection(tuple(indices), self.selection_anchor, self.selected_index)
+        new_selection = selection_after_delete(state, total)
+        for index in reversed(indices):
+            self.rules.pop(index)
+        self._apply_selection_state(new_selection)
         self._set_dirty(True)
         self._refresh_rule_list()
         self._load_selected_rule_to_form()
 
     def _move_rule(self, delta: int) -> None:
-        if self.selected_index is None:
+        if not self.rules:
             return
-        nxt = self.selected_index + delta
-        if not (0 <= nxt < len(self.rules)):
+        if not self._sync_form_to_state(refresh=False):
             return
-        self._sync_form_to_state()
-        self.rules[self.selected_index], self.rules[nxt] = (
-            self.rules[nxt],
-            self.rules[self.selected_index],
-        )
-        self.selected_index = nxt
+        state = self._selection_state()
+        if state.empty:
+            self._refresh_rule_list()
+            return
+        total = len(self.rules)
+        order, new_selection = move_order(state, delta, total)
+        if order == tuple(range(total)):
+            self._refresh_rule_list()
+            return
+        self.data["rules"] = [self.rules[index] for index in order]
+        self._apply_selection_state(new_selection)
         self._set_dirty(True)
         self._refresh_rule_list()
+        self._load_selected_rule_to_form()
 
     def _open_config_dialog(self) -> None:
         if self.dirty and not messagebox.askyesno(
@@ -827,7 +1413,9 @@ class OrganizeGUI(tk.Tk):
             self.config_path = new_path
             self.data = data
             self.file_existed = existed
-            self.selected_index = 0 if self.rules else None
+            self._apply_selection_state(
+                RuleSelection((0,), 0, 0) if self.rules else RuleSelection()
+            )
             self._set_dirty(False)
             self._refresh_rule_list()
             self._load_selected_rule_to_form()
@@ -850,11 +1438,24 @@ class OrganizeGUI(tk.Tk):
     def _save(self) -> bool:
         current_tab = self.notebook.index(self.notebook.select())
         if current_tab == 1:
-            if not self._apply_raw_yaml():
+            # Creation warnings are handled below for all tabs; raw apply here
+            # must not prompt a second time.
+            if not self._apply_raw_yaml(confirm=False):
                 return False
         elif current_tab == 0:
             if not self._sync_form_to_state():
                 return False
+        # Creation guard: every save that still has an unapproved dangerous
+        # rule warns three times, unconditionally. Approved ("허가 됨") rules
+        # are exempt; running a rule is what grants that approval.
+        dangerous = self._unapproved_dangerous_rules(self.data.get("rules", []))
+        if dangerous and not self._confirm_catastrophic_rules(
+            dangerous, "danger_context_create"
+        ):
+            self._write_console(
+                tr(self.lang, "danger_cancelled"), title=tr(self.lang, "danger_title")
+            )
+            return False
         try:
             backup = save_config(self.config_path, self.data, create_backup=True)
             self.file_existed = True
@@ -868,16 +1469,42 @@ class OrganizeGUI(tk.Tk):
             messagebox.showerror(tr(self.lang, "err_save_title"), str(exc))
             return False
 
+    def _run_scope_label(self, indices: list[int]) -> str:
+        if len(indices) == 1:
+            return tr(self.lang, "cmd_scope_rule", name=self._rule_display_name(indices[0]))
+        return tr(self.lang, "cmd_scope_selected", n=len(indices))
+
     def _run_organize(self, action: str) -> None:
         if self._running_cmd:
+            return
+        # Simulate/Run target the highlighted rules when there is a selection;
+        # with no selection they keep the original whole-config behavior.
+        if action in ("sim", "run") and self.selected_indices:
+            self._run_organize_rules(action, list(self.selected_indices))
             return
         if self.dirty:
             if not self._save():
                 return
-        if action == "run" and not messagebox.askyesno(
-            tr(self.lang, "confirm_run_title"), tr(self.lang, "confirm_run_body")
-        ):
-            return
+        if action == "run":
+            allowed, had_danger = self._confirm_for_run(list(self.rules))
+            if not allowed:
+                self._write_console(
+                    tr(self.lang, "danger_cancelled"), title=tr(self.lang, "danger_title")
+                )
+                return
+            if not had_danger and not messagebox.askyesno(
+                tr(self.lang, "confirm_run_title"), tr(self.lang, "confirm_run_body")
+            ):
+                return
+        elif action == "sim":
+            hazards = self._simulation_hazard_rules(list(self.rules))
+            if hazards and not self._confirm_catastrophic_rules(
+                hazards, "danger_context_run"
+            ):
+                self._write_console(
+                    tr(self.lang, "danger_cancelled"), title=tr(self.lang, "danger_title")
+                )
+                return
 
         self._running_cmd = True
         self._set_cmd_buttons_state(tk.DISABLED)
@@ -891,6 +1518,91 @@ class OrganizeGUI(tk.Tk):
             self._on_organize_done(action, result)
 
         self._run_in_background(partial(run_organize_command, action, self.config_path), on_done)
+
+    def _run_organize_rules(self, action: str, indices: list[int]) -> None:
+        """Check/simulate/run only ``indices`` via a stdin config snapshot.
+
+        No config.yaml write and no .bak rotation: unsaved editor contents are
+        used as-is, and the config on disk is left untouched. Used by the
+        selection-aware Simulate/Run buttons and by the rule context menu.
+        """
+        if self._running_cmd:
+            return
+        current_tab = self.notebook.index(self.notebook.select())
+        if current_tab == 1:
+            # Creation warnings belong to creation/save; this execution path
+            # handles the 3-step use warning below instead of double-prompting.
+            if not self._apply_raw_yaml(confirm=False):
+                return
+        elif not self._sync_form_to_state():
+            return
+        valid = sorted({i for i in indices if 0 <= i < len(self.rules)})
+        if not valid:
+            return
+        selected_rules = [self.rules[i] for i in valid]
+        extra_note = tr(self.lang, "confirm_run_unsaved_note") if self.dirty else ""
+        if action == "run":
+            allowed, had_danger = self._confirm_for_run(selected_rules, extra_note=extra_note)
+            if not allowed:
+                self._write_console(
+                    tr(self.lang, "danger_cancelled"), title=tr(self.lang, "danger_title")
+                )
+                return
+            if not had_danger:
+                if len(valid) == 1:
+                    body = tr(
+                        self.lang,
+                        "confirm_run_rule_body",
+                        name=self._rule_display_name(valid[0]),
+                    )
+                else:
+                    body = tr(
+                        self.lang,
+                        "confirm_run_selected_body",
+                        n=len(valid),
+                        rules=self._rule_names_summary(valid),
+                    )
+                if self.dirty:
+                    body += "\n\n" + tr(self.lang, "confirm_run_unsaved_note")
+                if not messagebox.askyesno(tr(self.lang, "confirm_run_selected_title"), body):
+                    return
+        elif action == "sim":
+            hazards = self._simulation_hazard_rules(selected_rules)
+            if hazards and not self._confirm_catastrophic_rules(
+                hazards, "danger_context_run", extra_note=extra_note
+            ):
+                self._write_console(
+                    tr(self.lang, "danger_cancelled"), title=tr(self.lang, "danger_title")
+                )
+                return
+        scope = self._run_scope_label(valid)
+        try:
+            payload = build_rules_config_text(self.data, valid)
+        except ValueError as exc:
+            messagebox.showerror(tr(self.lang, "err_generic_title"), str(exc))
+            return
+
+        self._running_cmd = True
+        self._set_cmd_buttons_state(tk.DISABLED)
+        self._write_console(
+            tr(self.lang, "cmd_running"),
+            title=f"{tr(self.lang, 'cmd_running_title', action=action)} · {scope}",
+        )
+
+        def on_done(result: CommandResult | None, error: BaseException | None) -> None:
+            if error is not None or result is None:
+                result = CommandResult(
+                    ok=False,
+                    returncode=1,
+                    stdout="",
+                    stderr=str(error),
+                    command=["organize", action, "--stdin"],
+                )
+            self._on_organize_done(action, result, scope=scope)
+
+        self._run_in_background(
+            partial(run_organize_command, action, config_text=payload), on_done
+        )
 
     def _run_in_background(
         self,
@@ -924,11 +1636,13 @@ class OrganizeGUI(tk.Tk):
         threading.Thread(target=worker, daemon=True).start()
         self.after(BACKGROUND_POLL_MS, poll)
 
-    def _on_organize_done(self, action: str, result: Any) -> None:
+    def _on_organize_done(self, action: str, result: Any, scope: str | None = None) -> None:
         self._running_cmd = False
         self._set_cmd_buttons_state(tk.NORMAL)
+        self._refresh_action_labels()
         status = tr(self.lang, "status_ok") if result.ok else tr(self.lang, "status_err", code=result.returncode)
-        self._write_console(result.combined_output, title=f"organize {action} — {status}")
+        suffix = f" · {scope}" if scope else ""
+        self._write_console(result.combined_output, title=f"organize {action}{suffix} — {status}")
 
     def _set_cmd_buttons_state(self, state: str) -> None:
         for btn in (self.btn_save, self.btn_check, self.btn_sim, self.btn_run):
@@ -957,6 +1671,16 @@ class OrganizeGUI(tk.Tk):
         if not prompt:
             messagebox.showinfo(tr(self.lang, "nl_need_title"), tr(self.lang, "nl_need_body"))
             return
+
+        # A user-authored harness is arbitrary Python code executed in-process;
+        # apply the app's own fat-finger guard before every generation with it.
+        harness_settings = load_harness_settings()
+        if harness_settings.mode == "custom":
+            if not self._confirm_custom_harness(harness_settings.custom_path):
+                self._write_console(
+                    tr(self.lang, "danger_cancelled"), title=tr(self.lang, "danger_title")
+                )
+                return
 
         use_llm = self.var_nl_mode.get().startswith("LLM")
         self._running_cmd = True
@@ -989,8 +1713,14 @@ class OrganizeGUI(tk.Tk):
         self._apply_generated_rule(result)
 
     def _apply_generated_rule(self, result: Any) -> None:
+        if not self._guard_created_rules([result.rule]):
+            self._write_console(
+                tr(self.lang, "danger_cancelled"), title=tr(self.lang, "danger_title")
+            )
+            return
         self.rules.append(result.rule)
-        self.selected_index = len(self.rules) - 1
+        new_index = len(self.rules) - 1
+        self._apply_selection_state(RuleSelection((new_index,), new_index, new_index))
         self._set_dirty(True)
         self._refresh_rule_list()
         self._load_selected_rule_to_form()
@@ -1010,7 +1740,7 @@ class OrganizeGUI(tk.Tk):
     def _open_llm_settings_dialog(self) -> None:
         dlg = tk.Toplevel(self)
         dlg.title(tr(self.lang, "llm_title"))
-        dlg.geometry("540x330")
+        dlg.geometry("560x570")
         dlg.resizable(False, False)
         dlg.transient(self)
         dlg.grab_set()
@@ -1031,6 +1761,9 @@ class OrganizeGUI(tk.Tk):
         var_base = tk.StringVar(value=self.llm_settings.resolved_base_url())
         var_show_key = tk.BooleanVar(value=False)
         var_hint = tk.StringVar()
+        harness_settings = load_harness_settings()
+        var_harness_mode = tk.StringVar(value=harness_settings.mode)
+        var_harness_path = tk.StringVar(value=harness_settings.custom_path)
 
         ttk.Label(frm, text=tr(self.lang, "llm_provider")).grid(row=0, column=0, sticky=tk.W, pady=5, padx=(0, 8))
         cb_prov = ttk.Combobox(
@@ -1095,10 +1828,180 @@ class OrganizeGUI(tk.Tk):
             textvariable=var_hint,
             foreground="#666666",
             font=("SF Pro Text", 10),
-        ).grid(row=4, column=0, columnspan=2, sticky=tk.W, pady=(8, 12))
+        ).grid(row=4, column=0, columnspan=2, sticky=tk.W, pady=(8, 8))
+
+        # --- external harness dependency / optional user-authored harness ---
+        harness_frame = ttk.LabelFrame(frm, text=tr(self.lang, "harness_section"), padding=8)
+        harness_frame.grid(row=5, column=0, columnspan=2, sticky=tk.EW, pady=(0, 10))
+        harness_frame.columnconfigure(1, weight=1)
+
+        # Built-in (creator-provided) harness: loaded from the separate,
+        # SHA-256-verified organize-harness dependency (never the custom file).
+        ttk.Radiobutton(
+            harness_frame,
+            text=tr(self.lang, "harness_builtin_radio"),
+            value="builtin",
+            variable=var_harness_mode,
+        ).grid(row=0, column=0, columnspan=4, sticky=tk.W, pady=2)
+        ttk.Label(
+            harness_frame,
+            text=tr(self.lang, "harness_note_builtin"),
+            foreground="#666666",
+            font=("SF Pro Text", 10),
+            wraplength=490,
+            justify=tk.LEFT,
+        ).grid(row=1, column=0, columnspan=4, sticky=tk.W, padx=(20, 0), pady=(0, 4))
+
+        # Custom (user-authored) harness: when built-in is selected this whole
+        # area is disabled with strikethrough gray text.
+        ttk.Radiobutton(
+            harness_frame,
+            text=tr(self.lang, "harness_custom_radio"),
+            value="custom",
+            variable=var_harness_mode,
+        ).grid(row=2, column=0, columnspan=4, sticky=tk.W, pady=(2, 2))
+
+        lbl_harness_path = ttk.Label(harness_frame, text=tr(self.lang, "harness_path_label"))
+        lbl_harness_path.grid(row=3, column=0, sticky=tk.W, pady=(4, 2), padx=(20, 6))
+        ent_harness_path = ttk.Entry(harness_frame, textvariable=var_harness_path)
+        ent_harness_path.grid(row=3, column=1, sticky=tk.EW, pady=(4, 2))
+        btn_browse = tk.Button(
+            harness_frame,
+            text=tr(self.lang, "harness_browse"),
+            command=lambda: browse_harness(),
+            font=("SF Pro Text", 11),
+            padx=8,
+            pady=1,
+            highlightthickness=0,
+            bd=1,
+        )
+        btn_browse.grid(row=3, column=2, sticky=tk.W, padx=(6, 0), pady=(4, 2))
+        btn_create = tk.Button(
+            harness_frame,
+            text=tr(self.lang, "harness_create"),
+            command=lambda: create_harness(),
+            font=("SF Pro Text", 11),
+            padx=8,
+            pady=1,
+            highlightthickness=0,
+            bd=1,
+        )
+        btn_create.grid(row=3, column=3, sticky=tk.W, padx=(4, 0), pady=(4, 2))
+
+        lbl_custom_note = ttk.Label(
+            harness_frame,
+            text=tr(self.lang, "harness_note_custom"),
+            foreground="#666666",
+            font=("SF Pro Text", 10),
+            wraplength=490,
+            justify=tk.LEFT,
+        )
+        lbl_custom_note.grid(row=4, column=0, columnspan=4, sticky=tk.W, padx=(20, 0), pady=(2, 1))
+        var_harness_status = tk.StringVar()
+        ttk.Label(
+            harness_frame,
+            textvariable=var_harness_status,
+            foreground="#444444",
+            font=("SF Pro Text", 10),
+            wraplength=490,
+            justify=tk.LEFT,
+        ).grid(row=5, column=0, columnspan=4, sticky=tk.W, padx=(20, 0), pady=(2, 0))
+
+        def apply_harness_mode_style(mode: str) -> None:
+            custom_enabled = mode == "custom"
+            state = tk.NORMAL if custom_enabled else tk.DISABLED
+            normal = ("SF Pro Text", 11)
+            struck = ("SF Pro Text", 11, "overstrike")
+            normal_fg, muted_fg = "#222222", "#999999"
+
+            def ttk_state(widget: Any) -> None:
+                widget.configure(state="normal" if custom_enabled else "disabled")
+
+            ttk_state(ent_harness_path)
+            ent_harness_path.configure(
+                font=normal if custom_enabled else struck,
+                foreground=normal_fg if custom_enabled else muted_fg,
+            )
+            lbl_harness_path.configure(
+                font=normal if custom_enabled else struck,
+                foreground=normal_fg if custom_enabled else muted_fg,
+            )
+            lbl_custom_note.configure(
+                font=("SF Pro Text", 10) if custom_enabled else ("SF Pro Text", 10, "overstrike"),
+                foreground="#666666" if custom_enabled else muted_fg,
+            )
+            for button in (btn_browse, btn_create):
+                button.configure(
+                    state=state,
+                    font=normal if custom_enabled else struck,
+                    fg=normal_fg if custom_enabled else muted_fg,
+                    disabledforeground=muted_fg,
+                    activeforeground=normal_fg,
+                )
+
+        def refresh_harness_status(_event: Any = None) -> None:
+            mode = var_harness_mode.get().strip() or "builtin"
+            apply_harness_mode_style(mode)
+            if mode == "builtin":
+                try:
+                    active = load_harness(HarnessSettings(mode="builtin"))
+                except HarnessError as exc:
+                    var_harness_status.set(tr(self.lang, "harness_status_error", err=str(exc)))
+                else:
+                    var_harness_status.set(
+                        tr(self.lang, "harness_status_builtin", version=active.version or "?")
+                    )
+                return
+            path_text = var_harness_path.get().strip()
+            if not path_text:
+                var_harness_status.set(tr(self.lang, "harness_custom_no_path"))
+            elif not Path(path_text).expanduser().is_file():
+                var_harness_status.set(
+                    tr(self.lang, "harness_status_custom_missing", path=path_text)
+                )
+            else:
+                var_harness_status.set(
+                    tr(self.lang, "harness_status_custom", path=path_text)
+                )
+
+        def browse_harness() -> None:
+            chosen = filedialog.askopenfilename(
+                parent=dlg,
+                title=tr(self.lang, "harness_custom_radio"),
+                filetypes=[("Python files", "*.py"), ("All files", "*.*")],
+            )
+            if chosen:
+                var_harness_path.set(chosen)
+                var_harness_mode.set("custom")
+                refresh_harness_status()
+
+        def create_harness() -> None:
+            try:
+                created = create_custom_harness_file(self._custom_harness_dir)
+            except HarnessError as exc:
+                messagebox.showerror(tr(self.lang, "harness_error_title"), str(exc))
+                return
+            var_harness_path.set(str(created))
+            var_harness_mode.set("custom")
+            refresh_harness_status()
+
+        var_harness_mode.trace_add("write", lambda *_args: refresh_harness_status())
+        ent_harness_path.bind("<FocusOut>", refresh_harness_status)
+        # Exposed for layout/behaviour tests; no application logic reads this.
+        dlg._harness_controls = {
+            "mode_var": var_harness_mode,
+            "path_var": var_harness_path,
+            "path_entry": ent_harness_path,
+            "path_label": lbl_harness_path,
+            "browse_button": btn_browse,
+            "create_button": btn_create,
+            "custom_note": lbl_custom_note,
+            "status_var": var_harness_status,
+        }
+        refresh_harness_status()
 
         btns = ttk.Frame(frm)
-        btns.grid(row=5, column=0, columnspan=2, sticky=tk.E)
+        btns.grid(row=6, column=0, columnspan=2, sticky=tk.E)
 
         def on_reset_url() -> None:
             prov_key = label_to_key[var_prov_label.get()]
@@ -1108,6 +2011,26 @@ class OrganizeGUI(tk.Tk):
             prov_key = label_to_key[var_prov_label.get()]
             default_url = PROVIDER_CATALOG[prov_key]["default_base_url"].rstrip("/")
             entered_url = var_base.get().strip().rstrip("/")
+            harness_choice = HarnessSettings(
+                mode=var_harness_mode.get().strip() or "builtin",
+                custom_path=var_harness_path.get().strip(),
+            )
+            if harness_choice.mode == "custom":
+                # Validate existence before any warning/execution; then warn
+                # 3 times BEFORE importing the user-authored Python file.
+                if not Path(harness_choice.custom_path).expanduser().is_file():
+                    messagebox.showerror(
+                        tr(self.lang, "harness_error_title"),
+                        tr(self.lang, "harness_status_custom_missing", path=harness_choice.custom_path),
+                    )
+                    return
+                if not self._confirm_custom_harness(harness_choice.custom_path):
+                    return
+            try:
+                active_harness = load_harness(harness_choice)
+            except HarnessError as exc:
+                messagebox.showerror(tr(self.lang, "harness_error_title"), str(exc))
+                return
             self.llm_settings = LLMSettings(
                 provider=prov_key,
                 api_key=var_key.get().strip(),
@@ -1115,11 +2038,17 @@ class OrganizeGUI(tk.Tk):
                 base_url="" if entered_url == default_url else entered_url,
             )
             save_llm_settings(self.llm_settings)
+            save_harness_settings(harness_choice)
             self._update_llm_button_label()
             self.var_nl_mode.set(tr(self.lang, "nl_mode_llm"))
+            harness_line = (
+                tr(self.lang, "harness_status_builtin", version=active_harness.version or "?")
+                if active_harness.kind == "builtin"
+                else tr(self.lang, "harness_status_custom", path=active_harness.origin)
+            )
             self._write_console(
                 f"{self.llm_settings.provider} / {self.llm_settings.resolved_model()}\n"
-                f"{self.llm_settings.resolved_base_url()}",
+                f"{self.llm_settings.resolved_base_url()}\n{harness_line}",
                 title=tr(self.lang, "llm_title"),
             )
             dlg.destroy()
@@ -1142,8 +2071,7 @@ class OrganizeGUI(tk.Tk):
         self.btn_save_as.configure(text=tr(self.lang, "btn_save_as"))
         self.btn_save.configure(text=tr(self.lang, "btn_save"))
         self.btn_check.configure(text=tr(self.lang, "btn_check"))
-        self.btn_sim.configure(text=tr(self.lang, "btn_sim"))
-        self.btn_run.configure(text=tr(self.lang, "btn_run"))
+        self._refresh_action_labels()
         self.btn_app_settings.configure(text=tr(self.lang, "btn_app_settings"))
         self._refresh_schedule_button()
 
@@ -1180,10 +2108,7 @@ class OrganizeGUI(tk.Tk):
         self.lbl_recipes.configure(text=tr(self.lang, "lbl_recipes"))
         self._refresh_rule_list()
 
-        self.manual_box.configure(state=tk.NORMAL)
-        self.manual_box.delete("1.0", tk.END)
-        self.manual_box.insert("1.0", get_manual(self.lang))
-        self.manual_box.configure(state=tk.DISABLED)
+        self._render_manual()
         self._refresh_footer()
         self._write_console(tr(self.lang, "lang_applied"), title=tr(self.lang, "settings_title"))
 
@@ -1602,6 +2527,11 @@ class OrganizeGUI(tk.Tk):
 
             wd_map = {label: num for num, label in enumerate(day_names)}
             watch_lines = [ln.strip() for ln in txt_watch.get("1.0", tk.END).splitlines() if ln.strip()]
+            if not self._confirm_for_schedule(self.rules):
+                self._write_console(
+                    tr(self.lang, "danger_cancelled"), title=tr(self.lang, "danger_title")
+                )
+                return
             sched = LaunchdSchedule(
                 enabled=True,
                 mode=var_mode.get(),

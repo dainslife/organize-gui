@@ -212,5 +212,76 @@ class ConfigRobustnessTest(unittest.TestCase):
         self.assertEqual(path.name, "config.yaml")
 
 
+class RulesSubsetTest(unittest.TestCase):
+    def test_snapshot_contains_only_selected_rules_in_config_order(self) -> None:
+        import yaml
+
+        from organize_gui.config import build_rules_config_text
+
+        data = {
+            "settings": {"dry_run": True},
+            "rules": [{"name": "A"}, {"name": "B"}, {"name": "C"}],
+        }
+        parsed = yaml.safe_load(build_rules_config_text(data, [2, 0, 2]))
+        self.assertEqual([rule["name"] for rule in parsed["rules"]], ["A", "C"])
+        self.assertEqual(parsed["settings"], {"dry_run": True})
+        # Snapshot is a deep copy; editing it must never touch GUI state.
+        parsed["rules"][0]["name"] = "changed"
+        self.assertEqual(data["rules"][0]["name"], "A")
+
+    def test_snapshot_requires_at_least_one_valid_rule(self) -> None:
+        from organize_gui.config import build_rules_config_text
+
+        data = {"rules": [{"name": "A"}]}
+        with self.assertRaises(ValueError):
+            build_rules_config_text(data, [])
+        with self.assertRaises(ValueError):
+            build_rules_config_text(data, [5])
+
+
+class RunOrganizeStdinTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.dir = Path(self._tmp.name)
+        self.script = self.dir / "organize"
+        self.script.write_text(
+            "#!/bin/sh\nprintf 'ARGS:%s\\n' \"$*\"\ncat\n", encoding="utf-8"
+        )
+        self.script.chmod(0o755)
+
+    def test_config_text_is_piped_with_stdin_flag(self) -> None:
+        from unittest.mock import patch
+
+        from organize_gui.config import run_organize_command
+
+        snapshot = "rules:\n- name: Selected\n"
+        with patch("organize_gui.config.find_organize_binary", return_value=str(self.script)):
+            result = run_organize_command("sim", config_text=snapshot)
+        self.assertTrue(result.ok, result.stderr)
+        self.assertEqual(result.command, [str(self.script), "sim", "--stdin"])
+        self.assertIn("ARGS:sim --stdin", result.stdout)
+        self.assertIn("name: Selected", result.stdout)
+
+    def test_file_path_invocation_is_unchanged(self) -> None:
+        from unittest.mock import patch
+
+        from organize_gui.config import run_organize_command
+
+        cfg = self.dir / "config.yaml"
+        cfg.write_text("rules: []\n", encoding="utf-8")
+        with patch("organize_gui.config.find_organize_binary", return_value=str(self.script)):
+            result = run_organize_command("check", cfg)
+        self.assertTrue(result.ok, result.stderr)
+        self.assertIn(f"ARGS:check {cfg}", result.stdout)
+        self.assertEqual(result.command, [str(self.script), "check", str(cfg)])
+
+    def test_missing_config_source_raises(self) -> None:
+        from organize_gui.config import run_organize_command
+
+        with self.assertRaises(ValueError):
+            run_organize_command("sim")
+
+
 if __name__ == "__main__":
     unittest.main()
