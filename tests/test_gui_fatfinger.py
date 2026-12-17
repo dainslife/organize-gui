@@ -310,6 +310,173 @@ class FatFingerGuardGuiTest(unittest.TestCase):
         self.assertEqual(ask.call_args.args[0], tr("ko", "confirm_run_title"))
         self.assertIsInstance(self.app._simulation_hazard_rules([self.app.rules[0]]), list)
 
+    def test_approved_after_run_gets_tag_and_skips_future_guards(self) -> None:
+        from organize_gui.fatfinger import rule_signature
+
+        self.app.rules[0]["actions"] = ["delete"]
+        self.app._load_selected_rule_to_form()
+        self.app._clear_rule_selection()
+        self.app.dirty = False
+        fake = MagicMock(return_value=CommandResult(True, 0, "RAN", "", []))
+        ask = MagicMock(side_effect=[True, True, True])
+        with (
+            patch.object(self.gui.messagebox, "askyesno", ask),
+            patch.object(self.gui, "run_organize_command", fake),
+        ):
+            self.app._run_organize("run")
+            self.assertTrue(self._pump_until(lambda: not self.app._running_cmd))
+        self._assert_three_step_calls(ask)
+        rule = self.app.rules[0]
+        self.assertIn(rule_signature(rule), self.app.approvals)
+        self.assertIn(tr("ko", "approved_tag"), self.app.rule_listbox.get(0))
+        self.assertTrue(self.app._approvals_path.is_file())
+        fake.reset_mock()
+
+        # Approved: no fat-finger 3-step warning; only the normal single run
+        # confirmation remains for a full run.
+        ask_one = MagicMock(return_value=False)
+        with (
+            patch.object(self.gui.messagebox, "askyesno", ask_one),
+            patch.object(self.gui, "run_organize_command", fake),
+        ):
+            self.app._run_organize("run")
+        self.assertEqual(ask_one.call_count, 1)
+        self.assertEqual(ask_one.call_args.args[0], tr("ko", "confirm_run_title"))
+        fake.assert_not_called()
+
+        # Approved rule re-applied via raw YAML: no creation warning.
+        raw = yaml.safe_dump({"rules": [rule]}, allow_unicode=True, sort_keys=False)
+        self.app.txt_raw.delete("1.0", tk.END)
+        self.app.txt_raw.insert("1.0", raw)
+        ask_raw = MagicMock(return_value=False)
+        with patch.object(self.gui.messagebox, "askyesno", ask_raw):
+            self.assertTrue(self.app._apply_raw_yaml())
+        ask_raw.assert_not_called()
+        self.assertEqual(self.app.rules[0]["actions"], ["delete"])
+
+        # Editing the approved rule invalidates the content-hash approval.
+        self.app.rules[0] = dict(rule, name="Danger delete edited")
+        self.app._load_selected_rule_to_form()
+        self.app._refresh_rule_list()
+        self.assertNotIn(tr("ko", "approved_tag"), self.app.rule_listbox.get(0))
+        self.app._clear_rule_selection()
+        self.app.dirty = False
+        ask_again = MagicMock(return_value=False)
+        with (
+            patch.object(self.gui.messagebox, "askyesno", ask_again),
+            patch.object(self.gui, "run_organize_command", fake),
+        ):
+            self.app._run_organize("run")
+        self.assertEqual(ask_again.call_count, 1)
+        self.assertEqual(ask_again.call_args.args[0], tr("ko", "danger_title"))
+        fake.assert_not_called()
+
+    def test_approval_also_applies_to_selected_run_and_schedule(self) -> None:
+        self.app.rules[0]["actions"] = ["delete"]
+        self.app._load_selected_rule_to_form()
+        self.app.dirty = False
+        # Approve through the selected-run path (default selection is rule 0).
+        ask = MagicMock(side_effect=[True, True, True])
+        with patch.object(self.gui.messagebox, "askyesno", ask):
+            allowed, had_danger = self.app._confirm_for_run([self.app.rules[0]])
+        self.assertTrue(allowed)
+        self.assertTrue(had_danger)
+        self.assertIn(tr("ko", "approved_tag"), self.app.rule_listbox.get(0))
+        # Selected run on the now-approved rule asks only the generic confirm.
+        fake = MagicMock(return_value=CommandResult(True, 0, "RAN", "", []))
+        ask_one = MagicMock(side_effect=[False])
+        with (
+            patch.object(self.gui.messagebox, "askyesno", ask_one),
+            patch.object(self.gui, "run_organize_command", fake),
+        ):
+            self.app._run_organize("run")
+        self.assertEqual(ask_one.call_count, 1)
+        self.assertEqual(ask_one.call_args.args[0], tr("ko", "confirm_run_selected_title"))
+        fake.assert_not_called()
+
+        # Routine registration of the approved rule has no fat-finger guard.
+        def find_button(widget, text: str):
+            for child in widget.winfo_children():
+                if isinstance(child, ttk.Button) and child.cget("text") == text:
+                    return child
+                found = find_button(child, text)
+                if found is not None:
+                    return found
+            return None
+
+        with (
+            patch.object(self.gui, "load_launchd_schedule", return_value=LaunchdSchedule()),
+            patch.object(self.gui, "is_launchd_loaded", return_value=False),
+            patch.object(
+                self.gui,
+                "install_launchd_schedule",
+                return_value=ScheduleActionResult(ok=True, message="registered"),
+            ) as install,
+        ):
+            self.app._open_schedule_dialog()
+            self.app.update()
+            dialog = next(
+                child for child in self.app.winfo_children() if isinstance(child, tk.Toplevel)
+            )
+            button = find_button(dialog, tr("ko", "sched_enable"))
+            ask_sched = MagicMock(return_value=False)
+            with patch.object(self.gui.messagebox, "askyesno", ask_sched):
+                button.invoke()
+                self.app.update()
+        ask_sched.assert_not_called()
+        install.assert_called_once()
+        self.assertFalse(dialog.winfo_exists())
+
+    def test_approval_tag_and_exemption_persist_across_restart(self) -> None:
+        from organize_gui.fatfinger import approve_rule, save_approvals
+
+        rule = self._danger_rule()
+        cfg2 = self.home / "config2.yaml"
+        cfg2.write_text(
+            yaml.safe_dump({"rules": [rule]}, allow_unicode=True, sort_keys=False),
+            encoding="utf-8",
+        )
+        approvals_path = self.home / ".config" / "organize-gui" / "approved_rules.json"
+        approvals: dict = {}
+        self.assertTrue(approve_rule(rule, approvals))
+        save_approvals(approvals_path, approvals)
+        with patch.dict(os.environ, {"HOME": str(self.home)}):
+            app2 = self.gui.OrganizeGUI(config_path=cfg2)
+        self.addCleanup(app2.destroy)
+        app2.lang = "ko"
+        app2._refresh_rule_list()
+        self.assertIn(tr("ko", "approved_tag"), app2.rule_listbox.get(0))
+        ask = MagicMock(return_value=False)
+        with patch.object(self.gui.messagebox, "askyesno", ask):
+            allowed, had_danger = app2._confirm_for_run(list(app2.rules))
+        self.assertTrue(allowed)
+        self.assertFalse(had_danger)
+        ask.assert_not_called()
+
+    def test_creation_and_save_warn_unconditionally_until_approved(self) -> None:
+        rule = self._danger_rule()
+        raw = yaml.safe_dump({"rules": [rule]}, allow_unicode=True, sort_keys=False)
+        self.app.txt_raw.delete("1.0", tk.END)
+        self.app.txt_raw.insert("1.0", raw)
+        ask_raw = MagicMock(side_effect=[True, True, True] * 2)
+        with patch.object(self.gui.messagebox, "askyesno", ask_raw):
+            self.assertTrue(self.app._apply_raw_yaml())
+            self.assertTrue(self.app._apply_raw_yaml())
+        self.assertEqual(ask_raw.call_count, 6)
+        self.assertEqual(self.app.approvals, {})
+        self.assertNotIn(tr("ko", "approved_tag"), self.app.rule_listbox.get(0))
+
+        # Saving with an unapproved dangerous rule warns 3 times on every save.
+        self.app.txt_actions.delete("1.0", tk.END)
+        self.app.txt_actions.insert("1.0", "- delete")
+        self.app.dirty = False
+        ask_save = MagicMock(side_effect=[True, True, True] * 2)
+        with patch.object(self.gui.messagebox, "askyesno", ask_save):
+            self.assertTrue(self.app._save())
+            self.assertTrue(self.app._save())
+        self.assertEqual(ask_save.call_count, 6)
+        self.assertEqual(self.app.approvals, {})
+
     def test_scheduling_dangerous_rule_requires_three_confirmations(self) -> None:
         app = self.app
         app.rules[0]["actions"] = ["delete"]

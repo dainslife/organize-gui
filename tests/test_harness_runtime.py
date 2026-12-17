@@ -19,6 +19,7 @@ from organize_gui.harness_runtime import (
     HarnessLoadError,
     HarnessSettings,
     compute_harness_digest,
+    create_custom_harness_file,
     load_harness,
     load_harness_settings,
     save_harness_settings,
@@ -196,6 +197,37 @@ HARNESS = _Impl()
             )
             with self.assertRaises(HarnessLoadError):
                 load_harness(HarnessSettings(mode="custom", custom_path=str(wrong_version)))
+
+
+class CustomHarnessTemplateTest(unittest.TestCase):
+    def test_create_writes_unique_private_loadable_templates_under_directory(self) -> None:
+        import py_compile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp) / "OrGui" / "harnesses"
+            first = create_custom_harness_file(directory)
+            self.assertEqual(first, (directory / "custom_harness.py").resolve())
+            self.assertEqual(stat.S_IMODE(first.stat().st_mode), 0o600)
+            source = first.read_text(encoding="utf-8")
+            self.assertIn("HARNESS_API_VERSION", source)
+            self.assertIn("SYSTEM_PROMPT", source)
+            py_compile.compile(str(first), doraise=True)
+            harness = load_harness(HarnessSettings(mode="custom", custom_path=str(first)))
+            self.assertEqual(harness.kind, "custom")
+            self.assertEqual(harness.version, "my-harness-1")
+            self.assertIn("GENERATION SAFETY POLICY", harness.system_prompt)
+
+            second = create_custom_harness_file(directory)
+            self.assertEqual(second, (directory / "custom_harness_2.py").resolve())
+            self.assertTrue(first.is_file() and second.is_file())
+
+    def test_default_directory_is_app_harnesses_config_area(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "harnesses"
+            with patch.object(harness_runtime, "migrated_config_path", return_value=target) as mock:
+                created = create_custom_harness_file()
+            mock.assert_called_once_with("harnesses")
+            self.assertEqual(created, (target / "custom_harness.py").resolve())
 
 
 class CustomHarnessIntegrationTest(unittest.TestCase):

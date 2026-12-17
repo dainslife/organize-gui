@@ -288,6 +288,35 @@ def assess_rule_risk(rule: dict[str, Any], *, home: Path | None = None):
         return _UnverifiedRisk()
 
 
+def create_custom_harness_file(directory: Path | None = None) -> Path:
+    """Write a starter custom harness template and return its path.
+
+    Files go under ``~/.config/organize-gui/harnesses/`` by default (the app's
+    OrGui config area) with a unique name so an existing user harness is never
+    overwritten. The template comes from the verified built-in harness package.
+    """
+    module, _manifest = _verified_builtin_module()
+    template = getattr(module, "CUSTOM_HARNESS_TEMPLATE", None)
+    if not isinstance(template, str) or not template.strip():
+        raise HarnessError("사용자 정의 하네스 템플릿을 내장 하네스에서 찾을 수 없습니다.")
+    base = Path(directory).expanduser() if directory is not None else migrated_config_path("harnesses")
+    try:
+        base.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        raise HarnessLoadError(f"하네스 생성 폴더를 만들 수 없습니다: {base} ({exc})") from exc
+    for index in range(1, 1000):
+        name = "custom_harness.py" if index == 1 else f"custom_harness_{index}.py"
+        path = base / name
+        if path.exists():
+            continue
+        try:
+            atomic_write_text(path, template, mode=0o600)
+        except OSError as exc:
+            raise HarnessLoadError(f"하네스 파일을 생성할 수 없습니다: {path} ({exc})") from exc
+        return path.resolve()
+    raise HarnessLoadError("사용자 정의 하네스 파일 이름을 만들 수 없습니다.")
+
+
 def validate_with_organize_cli(rule: dict[str, Any]) -> str | None:
     """App-side cross-check: run `organize check` on a temp config. Returns error or None."""
     if not find_organize_binary():

@@ -25,15 +25,24 @@ from organize_gui.config import (
     dump_yaml,
     load_config,
     load_config_safely,
+    migrated_config_path,
     normalize_rule,
     run_organize_command,
     save_config,
 )
 from organize_gui.fsutil import contract_home
+from organize_gui.fatfinger import (
+    approve_rule,
+    is_approved,
+    load_approvals,
+    save_approvals,
+)
+from organize_gui.markdown_view import render_markdown
 from organize_gui.harness_runtime import (
     HarnessError,
     HarnessSettings,
     assess_rule_risk,
+    create_custom_harness_file,
     load_harness,
     load_harness_settings,
     save_harness_settings,
@@ -165,10 +174,14 @@ class OrganizeGUI(tk.Tk):
         self._context_rule_index: int | None = None
         self.dirty = not self.file_existed
         self._loading_form = False
-        # Signatures of dangerous rules already acknowledged (loaded config).
-        # Used only to decide whether a save introduced a *new* catastrophic
-        # rule; actual run/schedule always show the 3-step warning.
-        self._acknowledged_danger: set[str] = set()
+        # Fat-finger approvals are content-addressed and persisted outside
+        # config.yaml. Only an actual confirmed execution marks a rule
+        # "[허가 됨]"; approved rules skip later fat-finger warnings.
+        self._approvals_path = migrated_config_path("approved_rules.json")
+        self.approvals: dict[str, dict[str, Any]] = load_approvals(self._approvals_path)
+        # Custom harness templates are generated under the app's config area
+        # (~/.config/organize-gui/harnesses/).
+        self._custom_harness_dir = migrated_config_path("harnesses")
         self._running_cmd = False
         self.lang = load_language()
         self.llm_settings = load_llm_settings()
@@ -176,10 +189,6 @@ class OrganizeGUI(tk.Tk):
         # shares the same binary. Invalid custom paths fall back gracefully.
         self.engine_resolution = resolve_engine()
         self.engine = self.engine_resolution.engine
-        # Pre-existing dangerous rules are not "newly created" on every save;
-        # use/schedule still warn. If harness verification fails, the risk
-        # helper fails closed and all rules count as dangerous.
-        self._acknowledged_danger = self._danger_signatures(self.data.get("rules", []))
 
         self._setup_style()
         self._build_ui()
@@ -584,8 +593,14 @@ class OrganizeGUI(tk.Tk):
             pady=10,
         )
         self.manual_box.pack(fill=tk.BOTH, expand=True)
-        self.manual_box.insert("1.0", get_manual(self.lang))
+        self._render_manual()
+
+    def _render_manual(self) -> None:
+        """Render the Markdown manual into the read-only Tk text widget."""
+        self.manual_box.configure(state=tk.NORMAL)
+        render_markdown(self.manual_box, get_manual(self.lang))
         self.manual_box.configure(state=tk.DISABLED)
+        self.manual_box.yview_moveto(0.0)
 
     def _bind_shortcuts(self) -> None:
         self.bind("<Command-s>", lambda _e: self._save())
@@ -650,6 +665,8 @@ class OrganizeGUI(tk.Tk):
         for idx, rule in enumerate(self.rules):
             enabled = rule.get("enabled", True) is not False
             prefix = "[ON]  " if enabled else "[OFF] "
+            if is_approved(rule, self.approvals):
+                prefix += tr(self.lang, "approved_tag") + " "
             name = str(rule.get("name") or f"Rule #{idx + 1}")
             self.rule_listbox.insert(tk.END, prefix + name)
             if not enabled:
@@ -1033,9 +1050,6 @@ class OrganizeGUI(tk.Tk):
 
     # --- fat-finger guard: 3-step warning for irreversible / ruinous rules ---
 
-    def _rule_signature(self, rule: dict[str, Any]) -> str:
-        return yaml.safe_dump(rule, sort_keys=True, allow_unicode=True)
-
     def _catastrophic_rules(
         self, rules: list[Any], *, enabled_only: bool = False
     ) -> list[tuple[dict[str, Any], Any]]:
@@ -1050,14 +1064,47 @@ class OrganizeGUI(tk.Tk):
                 out.append((rule, assessment))
         return out
 
-    def _danger_signatures(self, rules: list[Any]) -> set[str]:
-        return {
-            self._rule_signature(rule)
-            for rule, _assessment in self._catastrophic_rules(rules)
-        }
+    def _unapproved_dangerous_rules(
+        self, rules: list[Any], *, enabled_only: bool = False
+    ) -> list[tuple[dict[str, Any], Any]]:
+        return [
+            (rule, assessment)
+            for rule, assessment in self._catastrophic_rules(rules, enabled_only=enabled_only)
+            if not is_approved(rule, self.approvals)
+        ]
 
-    def _remember_danger(self, rules: list[Any]) -> None:
-        self._acknowledged_danger.update(self._danger_signatures(rules))
+    def _approve_rules(self, dangerous: list[tuple[dict[str, Any], Any]]) -> bool:
+        """Mark rules approved after a confirmed execution and show the tag."""
+        changed = False
+        for rule, _assessment in dangerous:
+            if approve_rule(rule, self.approvals):
+                changed = True
+        if changed:
+            try:
+                save_approvals(self._approvals_path, self.approvals)
+            except Exception:  # noqa: BLE001 — approval still applies this session
+                pass
+            self._refresh_rule_list()
+        return changed
+
+    def _confirm_three_warnings(
+        self, details: str, context_key: str, *, extra_note: str = ""
+    ) -> bool:
+        """Show three consecutive No-default confirmations; any cancel aborts."""
+        if extra_note:
+            details = (details + "\n\n" + extra_note).strip()
+        title = tr(self.lang, "danger_title")
+        context = tr(self.lang, context_key)
+        for step in (1, 2, 3):
+            body = tr(self.lang, "danger_body", context=context, step=step, details=details)
+            if not messagebox.askyesno(
+                title,
+                body,
+                icon=messagebox.WARNING,
+                default=messagebox.NO,
+            ):
+                return False
+        return True
 
     def _confirm_catastrophic_rules(
         self,
@@ -1066,7 +1113,6 @@ class OrganizeGUI(tk.Tk):
         *,
         extra_note: str = "",
     ) -> bool:
-        """Ask three consecutive No-default warnings; any cancel aborts."""
         if not dangerous:
             return True
         lines: list[str] = []
@@ -1082,48 +1128,53 @@ class OrganizeGUI(tk.Tk):
                 for code in assessment.other_catastrophic:
                     lines.append("  - " + tr(self.lang, f"danger_reason_{code}"))
             lines.append("")
-        if extra_note:
-            lines.append(extra_note)
-        details = "\n".join(lines).rstrip()
-        title = tr(self.lang, "danger_title")
-        context = tr(self.lang, context_key)
-        for step in (1, 2, 3):
-            body = tr(self.lang, "danger_body", context=context, step=step, details=details)
-            if not messagebox.askyesno(
-                title,
-                body,
-                icon=messagebox.WARNING,
-                default=messagebox.NO,
-            ):
-                return False
-        return True
+        return self._confirm_three_warnings(
+            "\n".join(lines).rstrip(), context_key, extra_note=extra_note
+        )
+
+    def _confirm_custom_harness(self, path: str) -> bool:
+        """3-step fat-finger warning before executing a user-authored harness."""
+        details = (
+            f"• {tr(self.lang, 'harness_custom_radio')}: {path or '-'}\n"
+            + tr(self.lang, "danger_reason_custom_harness")
+        )
+        return self._confirm_three_warnings(details, "danger_context_custom")
 
     def _guard_created_rules(self, rules: list[Any]) -> bool:
-        dangerous = self._catastrophic_rules(rules)
+        """Warn on every creation of a dangerous, not-yet-approved rule."""
+        dangerous = self._unapproved_dangerous_rules(rules)
         if not dangerous:
             return True
-        if not self._confirm_catastrophic_rules(dangerous, "danger_context_create"):
-            return False
-        self._remember_danger([rule for rule, _assessment in dangerous])
-        return True
+        return self._confirm_catastrophic_rules(dangerous, "danger_context_create")
 
     def _confirm_for_run(
         self, rules: list[Any], *, extra_note: str = ""
     ) -> tuple[bool, bool]:
-        """Returns (allowed, had_danger); had_danger replaces the single confirm."""
-        dangerous = self._catastrophic_rules(rules, enabled_only=True)
+        """Warn for unapproved dangerous rules and approve them on confirmation.
+
+        Returns (allowed, had_danger). An already-approved dangerous rule has
+        no fat-finger guard, so ``had_danger`` is False and the normal single
+        run confirmation still applies.
+        """
+        dangerous = self._unapproved_dangerous_rules(rules, enabled_only=True)
         if not dangerous:
             return True, False
         allowed = self._confirm_catastrophic_rules(
             dangerous, "danger_context_run", extra_note=extra_note
         )
+        if allowed:
+            # The user confirmed a real execution: attach "[허가 됨]" so future
+            # fat-finger checks skip this exact rule content.
+            self._approve_rules(dangerous)
         return allowed, True
 
     def _simulation_hazard_rules(self, rules: list[Any]) -> list[tuple[dict[str, Any], Any]]:
-        """Rules that can execute code or otherwise have side effects in simulate mode."""
+        """Unapproved rules that can execute code or have side effects in simulate mode."""
         hazards: list[tuple[dict[str, Any], Any]] = []
         for rule in rules:
             if not isinstance(rule, dict) or rule.get("enabled", True) is False:
+                continue
+            if is_approved(rule, self.approvals):
                 continue
             assessment = assess_rule_risk(rule, home=Path.home())
             if "python_filter" in assessment.permanent_loss:
@@ -1142,15 +1193,8 @@ class OrganizeGUI(tk.Tk):
                     break
         return hazards
 
-    def _new_dangerous_rules(self, rules: list[Any]) -> list[tuple[dict[str, Any], Any]]:
-        return [
-            (rule, assessment)
-            for rule, assessment in self._catastrophic_rules(rules)
-            if self._rule_signature(rule) not in self._acknowledged_danger
-        ]
-
     def _confirm_for_schedule(self, rules: list[Any]) -> bool:
-        dangerous = self._catastrophic_rules(rules, enabled_only=True)
+        dangerous = self._unapproved_dangerous_rules(rules, enabled_only=True)
         if not dangerous:
             return True
         return self._confirm_catastrophic_rules(dangerous, "danger_context_schedule")
@@ -1369,7 +1413,6 @@ class OrganizeGUI(tk.Tk):
             self.config_path = new_path
             self.data = data
             self.file_existed = existed
-            self._acknowledged_danger = self._danger_signatures(self.rules)
             self._apply_selection_state(
                 RuleSelection((0,), 0, 0) if self.rules else RuleSelection()
             )
@@ -1402,14 +1445,17 @@ class OrganizeGUI(tk.Tk):
         elif current_tab == 0:
             if not self._sync_form_to_state():
                 return False
-        new_danger = self._new_dangerous_rules(self.data.get("rules", []))
-        if new_danger:
-            if not self._confirm_catastrophic_rules(new_danger, "danger_context_create"):
-                self._write_console(
-                    tr(self.lang, "danger_cancelled"), title=tr(self.lang, "danger_title")
-                )
-                return False
-            self._remember_danger([rule for rule, _assessment in new_danger])
+        # Creation guard: every save that still has an unapproved dangerous
+        # rule warns three times, unconditionally. Approved ("허가 됨") rules
+        # are exempt; running a rule is what grants that approval.
+        dangerous = self._unapproved_dangerous_rules(self.data.get("rules", []))
+        if dangerous and not self._confirm_catastrophic_rules(
+            dangerous, "danger_context_create"
+        ):
+            self._write_console(
+                tr(self.lang, "danger_cancelled"), title=tr(self.lang, "danger_title")
+            )
+            return False
         try:
             backup = save_config(self.config_path, self.data, create_backup=True)
             self.file_existed = True
@@ -1626,6 +1672,16 @@ class OrganizeGUI(tk.Tk):
             messagebox.showinfo(tr(self.lang, "nl_need_title"), tr(self.lang, "nl_need_body"))
             return
 
+        # A user-authored harness is arbitrary Python code executed in-process;
+        # apply the app's own fat-finger guard before every generation with it.
+        harness_settings = load_harness_settings()
+        if harness_settings.mode == "custom":
+            if not self._confirm_custom_harness(harness_settings.custom_path):
+                self._write_console(
+                    tr(self.lang, "danger_cancelled"), title=tr(self.lang, "danger_title")
+                )
+                return
+
         use_llm = self.var_nl_mode.get().startswith("LLM")
         self._running_cmd = True
         self.btn_nl_go.configure(state=tk.DISABLED)
@@ -1778,52 +1834,139 @@ class OrganizeGUI(tk.Tk):
         harness_frame = ttk.LabelFrame(frm, text=tr(self.lang, "harness_section"), padding=8)
         harness_frame.grid(row=5, column=0, columnspan=2, sticky=tk.EW, pady=(0, 10))
         harness_frame.columnconfigure(1, weight=1)
+
+        # Built-in (creator-provided) harness: loaded from the separate,
+        # SHA-256-verified organize-harness dependency (never the custom file).
         ttk.Radiobutton(
             harness_frame,
             text=tr(self.lang, "harness_builtin_radio"),
             value="builtin",
             variable=var_harness_mode,
-        ).grid(row=0, column=0, columnspan=3, sticky=tk.W, pady=2)
+        ).grid(row=0, column=0, columnspan=4, sticky=tk.W, pady=2)
+        ttk.Label(
+            harness_frame,
+            text=tr(self.lang, "harness_note_builtin"),
+            foreground="#666666",
+            font=("SF Pro Text", 10),
+            wraplength=490,
+            justify=tk.LEFT,
+        ).grid(row=1, column=0, columnspan=4, sticky=tk.W, padx=(20, 0), pady=(0, 4))
+
+        # Custom (user-authored) harness: when built-in is selected this whole
+        # area is disabled with strikethrough gray text.
         ttk.Radiobutton(
             harness_frame,
             text=tr(self.lang, "harness_custom_radio"),
             value="custom",
             variable=var_harness_mode,
-        ).grid(row=1, column=0, columnspan=3, sticky=tk.W, pady=2)
-        ttk.Label(harness_frame, text=tr(self.lang, "harness_path_label")).grid(
-            row=2, column=0, sticky=tk.W, pady=(4, 2), padx=(0, 6)
-        )
+        ).grid(row=2, column=0, columnspan=4, sticky=tk.W, pady=(2, 2))
+
+        lbl_harness_path = ttk.Label(harness_frame, text=tr(self.lang, "harness_path_label"))
+        lbl_harness_path.grid(row=3, column=0, sticky=tk.W, pady=(4, 2), padx=(20, 6))
         ent_harness_path = ttk.Entry(harness_frame, textvariable=var_harness_path)
-        ent_harness_path.grid(row=2, column=1, sticky=tk.EW, pady=(4, 2))
+        ent_harness_path.grid(row=3, column=1, sticky=tk.EW, pady=(4, 2))
+        btn_browse = tk.Button(
+            harness_frame,
+            text=tr(self.lang, "harness_browse"),
+            command=lambda: browse_harness(),
+            font=("SF Pro Text", 11),
+            padx=8,
+            pady=1,
+            highlightthickness=0,
+            bd=1,
+        )
+        btn_browse.grid(row=3, column=2, sticky=tk.W, padx=(6, 0), pady=(4, 2))
+        btn_create = tk.Button(
+            harness_frame,
+            text=tr(self.lang, "harness_create"),
+            command=lambda: create_harness(),
+            font=("SF Pro Text", 11),
+            padx=8,
+            pady=1,
+            highlightthickness=0,
+            bd=1,
+        )
+        btn_create.grid(row=3, column=3, sticky=tk.W, padx=(4, 0), pady=(4, 2))
+
+        lbl_custom_note = ttk.Label(
+            harness_frame,
+            text=tr(self.lang, "harness_note_custom"),
+            foreground="#666666",
+            font=("SF Pro Text", 10),
+            wraplength=490,
+            justify=tk.LEFT,
+        )
+        lbl_custom_note.grid(row=4, column=0, columnspan=4, sticky=tk.W, padx=(20, 0), pady=(2, 1))
         var_harness_status = tk.StringVar()
-        var_harness_note = tk.StringVar()
+        ttk.Label(
+            harness_frame,
+            textvariable=var_harness_status,
+            foreground="#444444",
+            font=("SF Pro Text", 10),
+            wraplength=490,
+            justify=tk.LEFT,
+        ).grid(row=5, column=0, columnspan=4, sticky=tk.W, padx=(20, 0), pady=(2, 0))
+
+        def apply_harness_mode_style(mode: str) -> None:
+            custom_enabled = mode == "custom"
+            state = tk.NORMAL if custom_enabled else tk.DISABLED
+            normal = ("SF Pro Text", 11)
+            struck = ("SF Pro Text", 11, "overstrike")
+            normal_fg, muted_fg = "#222222", "#999999"
+
+            def ttk_state(widget: Any) -> None:
+                widget.configure(state="normal" if custom_enabled else "disabled")
+
+            ttk_state(ent_harness_path)
+            ent_harness_path.configure(
+                font=normal if custom_enabled else struck,
+                foreground=normal_fg if custom_enabled else muted_fg,
+            )
+            lbl_harness_path.configure(
+                font=normal if custom_enabled else struck,
+                foreground=normal_fg if custom_enabled else muted_fg,
+            )
+            lbl_custom_note.configure(
+                font=("SF Pro Text", 10) if custom_enabled else ("SF Pro Text", 10, "overstrike"),
+                foreground="#666666" if custom_enabled else muted_fg,
+            )
+            for button in (btn_browse, btn_create):
+                button.configure(
+                    state=state,
+                    font=normal if custom_enabled else struck,
+                    fg=normal_fg if custom_enabled else muted_fg,
+                    disabledforeground=muted_fg,
+                    activeforeground=normal_fg,
+                )
 
         def refresh_harness_status(_event: Any = None) -> None:
             mode = var_harness_mode.get().strip() or "builtin"
-            var_harness_note.set(
-                tr(
-                    self.lang,
-                    "harness_note_builtin" if mode == "builtin" else "harness_note_custom",
-                )
-            )
-            try:
-                active = load_harness(
-                    HarnessSettings(mode=mode, custom_path=var_harness_path.get().strip())
-                )
-            except HarnessError as exc:
-                var_harness_status.set(tr(self.lang, "harness_status_error", err=str(exc)))
+            apply_harness_mode_style(mode)
+            if mode == "builtin":
+                try:
+                    active = load_harness(HarnessSettings(mode="builtin"))
+                except HarnessError as exc:
+                    var_harness_status.set(tr(self.lang, "harness_status_error", err=str(exc)))
+                else:
+                    var_harness_status.set(
+                        tr(self.lang, "harness_status_builtin", version=active.version or "?")
+                    )
                 return
-            if active.kind == "builtin":
+            path_text = var_harness_path.get().strip()
+            if not path_text:
+                var_harness_status.set(tr(self.lang, "harness_custom_no_path"))
+            elif not Path(path_text).expanduser().is_file():
                 var_harness_status.set(
-                    tr(self.lang, "harness_status_builtin", version=active.version or "?")
+                    tr(self.lang, "harness_status_custom_missing", path=path_text)
                 )
             else:
                 var_harness_status.set(
-                    tr(self.lang, "harness_status_custom", path=active.origin)
+                    tr(self.lang, "harness_status_custom", path=path_text)
                 )
 
         def browse_harness() -> None:
             chosen = filedialog.askopenfilename(
+                parent=dlg,
                 title=tr(self.lang, "harness_custom_radio"),
                 filetypes=[("Python files", "*.py"), ("All files", "*.*")],
             )
@@ -1832,27 +1975,29 @@ class OrganizeGUI(tk.Tk):
                 var_harness_mode.set("custom")
                 refresh_harness_status()
 
-        ttk.Button(
-            harness_frame, text=tr(self.lang, "harness_browse"), command=browse_harness
-        ).grid(row=2, column=2, sticky=tk.W, padx=(6, 0), pady=(4, 2))
-        ttk.Label(
-            harness_frame,
-            textvariable=var_harness_note,
-            foreground="#666666",
-            font=("SF Pro Text", 10),
-            wraplength=480,
-            justify=tk.LEFT,
-        ).grid(row=3, column=0, columnspan=3, sticky=tk.W, pady=(4, 1))
-        ttk.Label(
-            harness_frame,
-            textvariable=var_harness_status,
-            foreground="#444444",
-            font=("SF Pro Text", 10),
-            wraplength=480,
-            justify=tk.LEFT,
-        ).grid(row=4, column=0, columnspan=3, sticky=tk.W, pady=(1, 0))
+        def create_harness() -> None:
+            try:
+                created = create_custom_harness_file(self._custom_harness_dir)
+            except HarnessError as exc:
+                messagebox.showerror(tr(self.lang, "harness_error_title"), str(exc))
+                return
+            var_harness_path.set(str(created))
+            var_harness_mode.set("custom")
+            refresh_harness_status()
+
         var_harness_mode.trace_add("write", lambda *_args: refresh_harness_status())
         ent_harness_path.bind("<FocusOut>", refresh_harness_status)
+        # Exposed for layout/behaviour tests; no application logic reads this.
+        dlg._harness_controls = {
+            "mode_var": var_harness_mode,
+            "path_var": var_harness_path,
+            "path_entry": ent_harness_path,
+            "path_label": lbl_harness_path,
+            "browse_button": btn_browse,
+            "create_button": btn_create,
+            "custom_note": lbl_custom_note,
+            "status_var": var_harness_status,
+        }
         refresh_harness_status()
 
         btns = ttk.Frame(frm)
@@ -1870,8 +2015,19 @@ class OrganizeGUI(tk.Tk):
                 mode=var_harness_mode.get().strip() or "builtin",
                 custom_path=var_harness_path.get().strip(),
             )
+            if harness_choice.mode == "custom":
+                # Validate existence before any warning/execution; then warn
+                # 3 times BEFORE importing the user-authored Python file.
+                if not Path(harness_choice.custom_path).expanduser().is_file():
+                    messagebox.showerror(
+                        tr(self.lang, "harness_error_title"),
+                        tr(self.lang, "harness_status_custom_missing", path=harness_choice.custom_path),
+                    )
+                    return
+                if not self._confirm_custom_harness(harness_choice.custom_path):
+                    return
             try:
-                load_harness(harness_choice)
+                active_harness = load_harness(harness_choice)
             except HarnessError as exc:
                 messagebox.showerror(tr(self.lang, "harness_error_title"), str(exc))
                 return
@@ -1885,9 +2041,14 @@ class OrganizeGUI(tk.Tk):
             save_harness_settings(harness_choice)
             self._update_llm_button_label()
             self.var_nl_mode.set(tr(self.lang, "nl_mode_llm"))
+            harness_line = (
+                tr(self.lang, "harness_status_builtin", version=active_harness.version or "?")
+                if active_harness.kind == "builtin"
+                else tr(self.lang, "harness_status_custom", path=active_harness.origin)
+            )
             self._write_console(
                 f"{self.llm_settings.provider} / {self.llm_settings.resolved_model()}\n"
-                f"{self.llm_settings.resolved_base_url()}",
+                f"{self.llm_settings.resolved_base_url()}\n{harness_line}",
                 title=tr(self.lang, "llm_title"),
             )
             dlg.destroy()
@@ -1947,10 +2108,7 @@ class OrganizeGUI(tk.Tk):
         self.lbl_recipes.configure(text=tr(self.lang, "lbl_recipes"))
         self._refresh_rule_list()
 
-        self.manual_box.configure(state=tk.NORMAL)
-        self.manual_box.delete("1.0", tk.END)
-        self.manual_box.insert("1.0", get_manual(self.lang))
-        self.manual_box.configure(state=tk.DISABLED)
+        self._render_manual()
         self._refresh_footer()
         self._write_console(tr(self.lang, "lang_applied"), title=tr(self.lang, "settings_title"))
 
