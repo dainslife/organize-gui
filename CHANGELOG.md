@@ -7,13 +7,13 @@
 - **핵심 설계 원칙**
   - 외부 GUI 프레임워크나 LLM SDK 의존성 없이 **Python 표준 라이브러리(`tkinter`, `curses`, `urllib`, `plistlib`, `zlib`) + `PyYAML`**만으로 동작해야 합니다.
   - 기본 실행 모드(`organize-gui` / `python3 -m organize_gui` / `Organize GUI.app`)는 항상 **네이티브 GUI**입니다. (터미널 TUI는 0.8.4에서 제거됨)
-  - LLM이 생성한 YAML은 반드시 외부 의존성 `organize-harness`(`packages/organize-harness`)의 `sanitize_and_validate_rule()`을 통과해야 하며, `organize` v1/v2 구버전 키(`folders`, `filename`, `filesize`, `{trash: true}` 등)는 v3 문법으로 자동 보정하거나 차단합니다.
+  - LLM이 생성한 YAML은 반드시 별도 저장소의 외부 의존성 `organize-harness`([`dainslife/organize-harness`](https://github.com/dainslife/organize-harness), `v1.0.0` 태그 고정)의 `sanitize_and_validate_rule()`을 통과해야 하며, `organize` v1/v2 구버전 키(`folders`, `filename`, `filesize`, `{trash: true}` 등)는 v3 문법으로 자동 보정하거나 차단합니다.
 - **모듈 구조**
   - `organize_gui/engine.py`: `organize` 엔진 해석기 — 사용자 지정 경로(`~/.config/organize-gui/engine.json`) → Homebrew/앱 번들 venv(`libexec/bin/organize`) → 시스템 PATH 순으로 탐색하고, `<binary> --version`으로 실행 가능 여부·버전을 검증. 잘못된 사용자 경로는 번들 엔진으로 폴백
   - `organize_gui/rule_selection.py`: 규칙 목록 다중 선택(클릭·⌘/Ctrl·Shift·키보드)과 일괄 복제/삭제/이동 인덱스 변환 순수 로직. Tk 없이 단위 테스트 가능
   - `organize_gui/config.py`: `config.yaml` 경로 탐색, YAML 로드/저장(`.bak` 자동 백업), `check`/`sim`/`run` 서브프로세스 래퍼(선택 규칙은 `--stdin` 스냅샷), v3 필터/액션 프리셋 정의. 실행 파일 탐색은 `engine.py`에 위임
-  - `packages/organize-harness/` (`organize_harness` 모듈, 배포명 `organize-harness`): 앱과 독립된 외부 하네스 의존성. `organize` v3 문법 화이트리스트, 파일 유형 분류표(20개 카테고리·약 490개 확장자), 시스템 프롬프트(분류표 + `GENERATION SAFETY POLICY`), `extension` 필터 정규화/카테고리 확장, 자동 생성 안전 정책(`generation_safety_errors`), `refusal:` 계약(`extract_refusal`), 팻핑거 위험 평가(`assess_rule_risk`/`RiskAssessment`), 사용자 정의 하네스 시작 템플릿(`CUSTOM_HARNESS_TEMPLATE`)을 제공. 앱 import 없음. 파일 유형 취향은 `CATEGORY_EXTENSIONS`만 고치면 프롬프트·자동 확장·검증에 함께 반영됨
-  - `organize_gui/harness_runtime.py`: 외부 하네스 로더. 내장 하네스는 `organize_gui/harness_manifest.json`의 SHA-256과 일치할 때만 사용(불일치 시 `HarnessIntegrityError`), 사용자 정의 하네스는 `~/.config/organize-gui/harness.json`(`mode: builtin|custom`, `custom_path`, `0600`)으로 명시 선택 시에만 로드. API 버전 1 계약 검증, `assess_rule_risk()`는 항상 검증된 내장 하네스만 사용(무결성 실패 시 fail-closed), `create_custom_harness_file()`은 검증된 내장 템플릿을 `~/.config/organize-gui/harnesses/custom_harness*.py`(`0600`, 기존 파일 덮어쓰지 않음)로 생성, `organize check` 교차 검증은 앱 측에 유지. 루트 `organize_harness` 심볼릭 링크는 소스 실행용이며 실제 배포는 `packages/organize-harness` 별도 패키지
+  - **별도 저장소** [`dainslife/organize-harness`](https://github.com/dainslife/organize-harness) (`organize_harness` 모듈, 배포명 `organize-harness`, 현재 `v1.0.0` 태그): 앱 저장소와 **완전히 분리된 외부 하네스 저장소**. 앱 저장소에는 하네스 소스/심볼릭 링크가 없고 설치된 외부 패키지만 사용. `organize` v3 문법 화이트리스트, 파일 유형 분류표(20개 카테고리·약 490개 확장자), 시스템 프롬프트(분류표 + `GENERATION SAFETY POLICY`), `extension` 필터 정규화/카테고리 확장, 자동 생성 안전 정책(`generation_safety_errors`), `refusal:` 계약(`extract_refusal`), 팻핑거 위험 평가(`assess_rule_risk`/`RiskAssessment`), 사용자 정의 하네스 시작 템플릿(`CUSTOM_HARNESS_TEMPLATE`)을 제공. 앱 import 없음. 파일 유형 취향은 `CATEGORY_EXTENSIONS`만 고치면 프롬프트·자동 확장·검증에 함께 반영됨
+  - `organize_gui/harness_runtime.py`: 외부 하네스 로더. 내장 하네스는 `organize_gui/harness_manifest.json`의 SHA-256과 일치할 때만 사용(불일치 시 `HarnessIntegrityError`), 사용자 정의 하네스는 `~/.config/organize-gui/harness.json`(`mode: builtin|custom`, `custom_path`, `0600`)으로 명시 선택 시에만 로드. API 버전 1 계약 검증, `assess_rule_risk()`는 항상 검증된 내장 하네스만 사용(무결성 실패 시 fail-closed), `create_custom_harness_file()`은 검증된 내장 템플릿을 `~/.config/organize-gui/harnesses/custom_harness*.py`(`0600`, 기존 파일 덮어쓰지 않음)로 생성, `organize check` 교차 검증은 앱 측에 유지. 하네스 소스는 앱 저장소에 없으며 `pip install "organize-harness @ git+https://github.com/dainslife/organize-harness.git@v1.0.0"`로 설치된 외부 패키지만 로드
   - `organize_gui/fatfinger.py`: 팻핑거 승인 상태 순수 로직. 규칙 내용 정규화 YAML의 SHA-256 서명(`rule_signature` — 폼 기본값 `subfolders/targets/filter_mode/enabled`를 맞춰 무변경 폼 동기화로 승인이 풀리지 않게 함), `~/.config/organize-gui/approved_rules.json`(`0600`) 로드/저장, `is_approved`/`approve_rule`. 규칙을 조금이라도 편집하면 해시가 달라져 `[허가 됨]`이 해제됨
   - `organize_gui/markdown_view.py`: 의존성 없는 Tk Text용 Markdown 렌더러(수동 매뉴얼 탭). `#/##/###` 제목, `**굵게**`/`__굵게__`, 인라인 `` `코드` ``, 펜스 코드, 인용, 중첩 불릿/번호 목록, 구분선 지원. 단일 `*`/`_`는 강조로 해석하지 않아 `"*"`·`".*"` 와일드카드가 깨지지 않음. 주 매뉴얼마다 제목 앞 구분선 자동 삽입, `_render_manual()`이 언어 전환 시 재렌더링
   - `organize_gui/nl_parser.py`: Cal366 스타일 오프라인 한/영 자연어 파서(`parse_local_nl`), 사용자 API 키 기반 LLM 생성기(`generate_with_llm`, 실패 시 하네스 오류 피드백 기반 1회 자동 재시도). **두 생성 경로 모두 활성 하네스(`get_active_harness`)의 `sanitize_and_validate_rule`/`generation_safety_errors`를 통과**해야 하며, LLM 응답은 하네스 `MAX_REPLY_CHARS` 상한과 `refusal:` 계약을 먼저 처리. Gemini/Anthropic 요청의 system 프롬프트는 `messages`의 system 메시지에서 가져와 사용자 정의 하네스 프롬프트도 전달됨. `~/.config/organize-gui/settings.json`(권한 `600`) 설정 관리
@@ -21,13 +21,13 @@
   - `organize_gui/fsutil.py`: 원자적 파일 쓰기(`atomic_write_text/bytes`, 비밀 파일은 생성 시점부터 `0600`), 홈 경로 축약(`contract_home`), 로그 끝부분 읽기(`read_tail`) 공용 헬퍼
   - `organize_gui/cli.py`, `organize_gui/__main__.py`: CLI 진입점
   - `scripts/build_app.py`: 순수 Python PNG/ICNS 아이콘 생성 + 자체 번들(`Contents/Resources/app/organize_gui` 및 `organize_harness`)을 포함한 `Organize GUI.app` 빌드 스크립트. 번들된 `organize_harness`가 매니페스트 SHA-256과 다르면 빌드 실패
-  - `scripts/update_harness_integrity.py`: `packages/organize-harness` 변경 후 `organize_gui/harness_manifest.json` 재생성
+  - `scripts/update_harness_integrity.py`: 설치된 외부 `organize_harness`(저장소 밖인지 검증)의 해시·버전으로 `organize_gui/harness_manifest.json` 재생성. 하네스 저장소에서 새 태그를 내고 앱의 `pyproject.toml`/CI 핀을 올린 뒤 실행
 - **수정 후 필수 검증 절차**
-  1. `python3 -m unittest discover -s tests -v` (전체 단위 테스트 통과 확인; 소스 트리 루트의 `organize_harness` 심볼릭 링크로 별도 설치 없이 실행 가능)
-  2. `packages/organize-harness/organize_harness`를 수정했다면 `python3 scripts/update_harness_integrity.py`로 `organize_gui/harness_manifest.json` 갱신 (의도적 변경 후 매니페스트를 갱신하지 않으면 앱이 무결성 오류로 하네스를 거부함)
-  3. `python3 scripts/build_app.py` (`Organize GUI.app` 번들 최신화 — `Contents/Resources/app/organize_gui`와 `organize_harness`가 복사되므로 코드 수정 후 반드시 재빌드; 번들 하네스 해시도 검증됨)
+  1. `python3 -m pip install "organize-harness @ git+https://github.com/dainslife/organize-harness.git@v1.0.0"` 후 `python3 -m unittest discover -s tests -v` (하네스는 앱 저장소 밖의 설치된 외부 의존성이어야 함; CI `.github/workflows/test.yml`도 같은 Git 태그를 설치)
+  2. 하네스 새 버전을 낼 때: 별도 저장소 `dainslife/organize-harness`에서 버전 커밋·태그 → 앱 `pyproject.toml`·CI의 Git 태그 핀 갱신 → 새 의존성 설치 → `python3 scripts/update_harness_integrity.py`로 `organize_gui/harness_manifest.json` 갱신 (매니페스트를 갱신하지 않으면 앱이 무결성 오류로 하네스를 거부함)
+  3. `python3 scripts/build_app.py` (`Organize GUI.app` 번들 최신화 — `Contents/Resources/app/organize_gui`와 설치된 외부 `organize_harness`가 복사되므로 코드 수정 후 반드시 재빌드; 스크립트는 하네스가 앱 저장소 내부 경로면 실패하며, 번들 하네스 해시도 검증됨)
   4. `plutil -lint "Organize GUI.app/Contents/Info.plist"`
-  5. (선택) `python3 -m pip install -e packages/organize-harness` — `pip install .`로 앱을 설치하려면 별도 하네스 의존성 설치가 필요. CI `.github/workflows/test.yml`도 로컬 하네스를 editable 설치함
+  5. 하네스 자체 테스트: 별도 저장소에서 `python3 -m unittest discover -s tests -v` (GitHub Actions 포함)
 
 ## [Unreleased]
 
@@ -36,7 +36,7 @@
 - **규칙 목록 다중 선택**: 클릭(단일), `⌘`/`Ctrl`+클릭(토글), `Shift`+클릭(기준 규칙부터 범위), `Cmd/Ctrl+A`(전체 선택), `Esc`/빈 영역 클릭(선택 해제). 하단 ON/OFF·이동·복제·삭제 버튼이 선택 규칙 전체에 적용됩니다
 - **규칙 우클릭 메뉴**: 이 규칙만 검사/시뮬레이션/실행, 이름 변경, 복제, 활성/비활성(다중 선택 시 모두 활성/비활성), 위/아래 이동, 삭제. 다중 선택 안의 규칙을 우클릭하면 선택을 유지하고, 밖의 규칙을 우클릭하면 그 규칙만 선택
 - **선택 범위 시뮬레이션/실행**: 규칙이 선택되면 상단 두 버튼이 `선택된 N개의 시뮬레이션` / `선택된 N개의 실제 실행`으로 바뀌고 선택한 규칙만 `organize --stdin` 스냅샷으로 실행합니다(`config.yaml` 미저장, 저장 전 편집 내용 포함, 실행만 확인 대화상자). 선택이 없으면 `전체 시뮬레이션` / `전체 실제 실행`으로 기존처럼 전체 config를 저장 후 실행합니다
-- **LLM 하네스 파일 유형 분류·확장자 필터 자동 보정**: `packages/organize-harness`에 개인용 파일 유형 분류표(20개 카테고리, 약 490개 확장자)를 추가하고 LLM 시스템 프롬프트에 주입.
+- **LLM 하네스 파일 유형 분류·확장자 필터 자동 보정**: 외부 `organize-harness` 저장소에 개인용 파일 유형 분류표(20개 카테고리, 약 490개 확장자)를 추가하고 LLM 시스템 프롬프트에 주입.
   - 카테고리: `documents`, `spreadsheets`, `presentations`, `ebooks`, `images`, `design`, `3d`, `audio`, `video`, `archives`, `data`, `config`, `web`, `code`, `fonts`, `disk_images_installers`, `email`, `calendars_contacts`, `subtitles`, `temporary`
   - 각국 비주류 문서 포함: 한국 한컴(hwp/hwpx/hwt/hml/gul, cell, show, alz/egg), 일본 Ichitaro(jtd/jtt), 중국 WPS(wps/wpt, et/ett, dps/dpt)·OFD/CAJ/CEB(ofd/caj/ceb), iWork(pages/numbers/key), OpenDocument(odt/ods/odp/odg), WordPerfect/AbiWord/StarOffice(wpd/abw/sxw/sxc/sxi), XPS(xps/oxps), 전자책(epub/mobi/azw/azw3/fb2/djvu/cbz/cbr)
   - 대표 분류: `json`→data+config, `html`→web+code, `csv`/`tsv`→spreadsheets+data, `toml`→config, `blend`→3d, `pptx`→presentations, `xcf`→design, `xlsx`→spreadsheets, `hwp`/`hwpx`→documents
@@ -59,10 +59,16 @@
   - 무결성 실패 시 fail-closed: 내장 하네스를 검증할 수 없으면 모든 규칙을 파멸적 위험으로 간주해 3회 경고
 - **하네스 외부 의존성 분리 & 사용자 정의 하네스**: `organize_gui/harness.py`를 제거하고 `packages/organize-harness`(`organize-harness==1.0.0`, API v1)로 분리. `organize_gui/harness_runtime.py`가 로더/어댑터/무결성 검증/`organize check` 래퍼 담당.
   - 내장 하네스 무결성: `organize_gui/harness_manifest.json`의 SHA-256(패키지 `*.py` 경로+내용)과 불일치 시 `HarnessIntegrityError`로 사용 거부. `scripts/update_harness_integrity.py`로 의도적 변경 시 재핀
-  - 사용자 정의 하네스 UI: LLM 설정 → '규칙 생성 하네스' 라디오(`제작자 제공`/`사용자 정의`). 제작자 제공 선택 시 사용자 정의 영역의 경로 라벨/Entry, 찾기/생성 버튼, 안내는 `disabled` + 취소선 폰트 + 회색(`#999999`)으로 비활성화(custom 라디오는 전환 가능하도록 유지). `찾기…`는 `filedialog.askopenfilename(parent=dlg)`로 Finder 파일 선택, `생성`은 `create_custom_harness_file()`로 `~/.config/organize-gui/harnesses/custom_harness.py`(충돌 시 `_2`, `_3`…)를 `0600`으로 만들고 모드를 custom·경로를 자동 지정. 설정은 `~/.config/organize-gui/harness.json`(`0600`); 모듈은 API v1(`HARNESS_API_VERSION=1`, `SYSTEM_PROMPT`, `MAX_REPLY_CHARS`, `sanitize_and_validate_rule`, `generation_safety_errors`, `extract_refusal`) 또는 `HARNESS` 객체. 템플릿은 `CUSTOM_HARNESS_TEMPLATE` 및 `packages/organize-harness/examples/custom_harness.py`
+  - 사용자 정의 하네스 UI: LLM 설정 → '규칙 생성 하네스' 라디오(`제작자 제공`/`사용자 정의`). 제작자 제공 선택 시 사용자 정의 영역의 경로 라벨/Entry, 찾기/생성 버튼, 안내는 `disabled` + 취소선 폰트 + 회색(`#999999`)으로 비활성화(custom 라디오는 전환 가능하도록 유지). `찾기…`는 `filedialog.askopenfilename(parent=dlg)`로 Finder 파일 선택, `생성`은 `create_custom_harness_file()`로 `~/.config/organize-gui/harnesses/custom_harness.py`(충돌 시 `_2`, `_3`…)를 `0600`으로 만들고 모드를 custom·경로를 자동 지정. 설정은 `~/.config/organize-gui/harness.json`(`0600`); 모듈은 API v1(`HARNESS_API_VERSION=1`, `SYSTEM_PROMPT`, `MAX_REPLY_CHARS`, `sanitize_and_validate_rule`, `generation_safety_errors`, `extract_refusal`) 또는 `HARNESS` 객체. 템플릿은 외부 패키지의 `CUSTOM_HARNESS_TEMPLATE` 및 별도 저장소 `examples/custom_harness.py`
   - 사용자 정의 하네스 팻핑거: 상태 새로고침/경로 입력만으로는 사용자 정의 파일을 실행하지 않음. 설정 저장 시 파일 존재 확인 → 3회 경고 → 통과 후에만 `load_harness`로 import·검증; 자연어 생성(`_generate_rule_from_nl`)은 활성 설정이 custom이면 매 생성 시도마다 3회 경고 후에만 작업 시작(취소 시 실행 없음). 사용자 정의 하네스는 무결성 검증 대상이 아니며, 규칙 위험 평가·팻핑거는 선택과 무관하게 검증된 제작자 제공 하네스만 사용하므로 우회 불가
-  - 패키징: 루트 `pyproject.toml`에 `organize-harness>=1.0.0,<2` 의존성 추가, `Organize GUI.app` 번들에 `organize_harness` 동봉 및 빌드 시 해시 검증, CI에서 `pip install -e packages/organize-harness` 수행. 소스 트리 루트 `organize_harness` 심볼릭 링크는 개발 편의용
+  - 패키징(1차 분리): `packages/organize-harness` 로컬 패키지 → 이후 아래 "하네스 별도 저장소 완전 분리"에서 외부 Git 의존성으로 대체
   - 한계(문서화): SHA-256 핀은 앱 코드와 매니페스트를 함께 임의 수정할 수 있는 로컬 공격자까지 막는 암호학적 코드 서명이 아님(코드 서명/공증으로 강화 가능). 사용자 정의 하네스는 본질적으로 신뢰된 로컬 코드 실행임
+- **하네스 별도 저장소 완전 분리**: 하네스를 앱 모노레포의 `packages/organize-harness`에서 꺼내 **별도 공개 GitHub 저장소** [`dainslife/organize-harness`](https://github.com/dainslife/organize-harness)로 이동(`v1.0.0` 태그, MIT, 자체 테스트·CI·예제·`CUSTOM_HARNESS_TEMPLATE` 포함). 앱 저장소에서 `packages/`·루트 `organize_harness` 심볼릭 링크·`tests/test_fatfinger.py`(하네스 저장소로 이동) 제거.
+  - 앱 의존성: `pyproject.toml`에 `"organize-harness @ git+https://github.com/dainslife/organize-harness.git@v1.0.0"` 직접 URL + 태그 핀. CI도 같은 Git 태그 설치. 앱 저장소 안에는 하네스 소스가 없음
+  - `scripts/build_app.py`는 **설치된 외부 `organize_harness`**만 번들하며, 패키지 경로가 앱 저장소 내부면 빌드 거부. 번들 후 SHA-256 매니페스트 재검증
+  - `scripts/update_harness_integrity.py`는 설치된 외부 패키지의 `__version__`·`HARNESS_API_VERSION`·해시로 매니페스트 갱신(저장소 내부 경로 거부)
+  - 런타임 무결성 핀(`harness_manifest.json`)은 유지: 별도 저장소의 태그가 바뀌거나 설치본이 변조되면 앱이 fail-closed로 거부. 앱 업데이트 없이 하네스를 몰래 바꿀 수 없음
+  - 한계: 코드 서명/공증은 아니므로 로컬 관리자 권한으로 앱과 매니페스트를 함께 바꾸는 공격까지 막지는 못함(필요 시 서명 릴리스/별도 프로세스 격리 추가)
 
 ### Fixed
 - **규칙 목록 클릭 하이라이트 불일치**: 클릭 직후 선택 하이라이트가 따라오지 않고 다음 클릭에야 이전 하이라이트가 생기던 문제, 같은 규칙을 반복 클릭해도 하이라이트가 갱신되지 않던 문제 수정. 선택 상태를 GUI가 직접 소유하고 클릭 직후 목록을 다시 그린 뒤 선택을 적용합니다

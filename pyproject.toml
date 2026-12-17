@@ -10,9 +10,10 @@ requires-python = ">=3.10"
 dynamic = ["version"]
 dependencies = [
     "PyYAML>=6.0.4",
-    # Standalone harness dependency (packages/organize-harness in this repo).
-    # For source installs run `pip install -e packages/organize-harness` first.
-    "organize-harness>=1.0.0,<2",
+    # Standalone external harness repository (separate Git repo, pinned tag):
+    # https://github.com/dainslife/organize-harness
+    # The app also verifies the installed package against harness_manifest.json.
+    "organize-harness @ git+https://github.com/dainslife/organize-harness.git@v1.0.0",
 ]
 
 [project.optional-dependencies]

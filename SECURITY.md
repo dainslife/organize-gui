@@ -15,7 +15,7 @@ Please include: affected version/commit, reproduction steps, and impact. You can
 
 ## Scope
 
-- `organize_gui` package code, the external `organize-harness` dependency (`packages/organize-harness`), `scripts/build_app.py`, and the macOS bundle launcher.
+- `organize_gui` package code, `scripts/build_app.py`, and the macOS bundle launcher. The external harness dependency lives in its own repository: [`dainslife/organize-harness`](https://github.com/dainslife/organize-harness) (report harness vulnerabilities there or privately to the owner; the app pins a tag and verifies a SHA-256 manifest).
 - Out of scope: the upstream [`organize` tool](https://github.com/tfeldmann/organize) (report there), and issues requiring a malicious local user (the app stores API keys at `~/.config/organize-gui/settings.json` with `chmod 600`; a local attacker with your user privileges can read them regardless).
 
 ## Notes

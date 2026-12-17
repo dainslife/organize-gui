@@ -817,7 +817,7 @@ MANUAL_TEXT: dict[str, str] = {
   - **시뮬레이션·루틴**: `python` 필터나 `run_in_simulation` 코드가 있는 시뮬레이션만 3회 경고하며, 일반 `delete` 시뮬레이션은 경고하지 않습니다. 자동 실행(루틴) 등록은 활성 위험 규칙마다 3회 경고하고, 루틴 등록만으로는 허가되지 않습니다.
 
 ## 9. 외부 하네스 의존성과 사용자 정의 하네스
-  - **제작자 제공 하네스(기본)**: 규칙 생성 하네스는 앱 내부가 아니라 별도 배포 패키지 `organize-harness`(`packages/organize-harness`)로 분리되어 있으며, 앱은 고정 SHA-256 매니페스트(`organize_gui/harness_manifest.json`)와 일치할 때만 이를 별도로 호출합니다. 불일치 시 자동 생성은 거부되고 팻핑거 가드는 안전하게 파멸적 위험으로 간주합니다.
+  - **제작자 제공 하네스(기본)**: 규칙 생성 하네스는 앱 저장소 내부가 아니라 **별도 GitHub 저장소** [`dainslife/organize-harness`](https://github.com/dainslife/organize-harness)의 패키지(`v1.0.0` 태그 고정)로 **완전히 분리**되어 있으며, 앱은 고정 SHA-256 매니페스트(`organize_gui/harness_manifest.json`)와 일치할 때만 이를 호출합니다. 불일치 시 자동 생성은 거부되고 팻핑거 가드는 안전하게 파멸적 위험으로 간주합니다.
   - **선택 UI**: LLM 설정 창의 **규칙 생성 하네스**에서 `제작자 제공 하네스` 또는 `사용자 정의 하네스` 라디오 버튼을 고릅니다. **제작자 제공 하네스**를 고르면 사용자 정의 하네스 영역(경로·찾기·생성·안내)은 **취소선 + 회색 글씨로 비활성화**되며, 기본 하네스만 호출됩니다.
   - **사용자 정의 하네스**: `찾기…`로 Finder에서 Python 하네스 파일을 고르거나, `생성`을 눌러 OrGui 설정 영역(`~/.config/organize-gui/harnesses/`)에 템플릿 파일을 만들고 경로를 지정합니다. 이 파일은 신뢰하는 로컬 Python 코드로 그대로 실행되며 무결성 검증 대상이 아닙니다.
   - **사용자 정의 하네스에도 팻핑거 가드**: 사용자 정의 하네스를 **저장할 때**와 이를 사용해 규칙을 **생성할 때마다** 기본값 `아니오`인 3회 경고가 먼저 표시되며, 취소하면 저장·생성하지 않습니다. 하네스를 바꿔도 규칙 위험 평가와 팻핑거 가드는 검증된 제작자 제공 하네스 기준으로 계속 동작합니다.""",
@@ -886,7 +886,7 @@ MANUAL_TEXT: dict[str, str] = {
   - **Simulation / routines**: simulate warns only when a `python` filter or `run_in_simulation` code is present; a plain `delete` simulation does not warn. Auto-run (routine) registration warns 3 times per active dangerous rule; registering alone does not approve a rule.
 
 ## 9. External harness dependency and custom harness
-  - **Creator-provided harness (default)**: the rule-generation harness is not inside the app; it is a separately distributed `organize-harness` package (`packages/organize-harness`) invoked only when the pinned SHA-256 manifest (`organize_gui/harness_manifest.json`) matches. On mismatch generation is refused and the fat-finger guard fails closed as catastrophic.
+  - **Creator-provided harness (default)**: the rule-generation harness lives in its own GitHub repository [`dainslife/organize-harness`](https://github.com/dainslife/organize-harness) (pinned `v1.0.0` tag), not in the app repository, and is invoked only when the pinned SHA-256 manifest (`organize_gui/harness_manifest.json`) matches. On mismatch generation is refused and the fat-finger guard fails closed as catastrophic.
   - **Selection UI**: in LLM settings → **Rule-generation harness**, choose the `Creator-provided harness` or `Custom harness` radio button. Selecting **Creator-provided harness** disables the whole custom area (path, Find, Create, note) with **strikethrough + gray text**, and only the built-in harness is called.
   - **Custom harness**: use `Find…` to pick a Python harness file in Finder, or `Create` to generate a template under the OrGui config area (`~/.config/organize-gui/harnesses/`) and set its path. That file is executed as trusted local Python code and is not integrity-checked.
   - **Fat-finger guard applies to the custom harness too**: **saving** a custom harness and **each generation** that uses it show the 3-step No-default warning first; cancelling aborts the save/generation. Rule-risk assessment and the fat-finger guard always keep using the verified creator-provided harness even when a custom harness is selected.""",
@@ -954,7 +954,7 @@ MANUAL_TEXT: dict[str, str] = {
   - **シミュレーション・ルーティン**: `python` フィルタや `run_in_simulation` コードがあるシミュレーションのみ 3 回警告し、通常の `delete` シミュレーションでは警告しません。自動実行（ルーティン）登録は有効な危険ルールごとに 3 回警告し、登録だけでは許可されません。
 
 ## 9. 外部ハーネス依存とユーザー定義ハーネス
-  - **制作者提供ハーネス（既定）**: ルール生成ハーネスはアプリ内部ではなく、別配布パッケージ `organize-harness`（`packages/organize-harness`）として分離され、固定 SHA-256 マニフェスト（`organize_gui/harness_manifest.json`）と一致する場合のみ別途呼び出します。不一致時は自動生成を拒否し、誤操作ガードは安全のため破滅的危険とみなします。
+  - **制作者提供ハーネス（既定）**: ルール生成ハーネスはアプリのリポジトリ内ではなく、**別の GitHub リポジトリ** [`dainslife/organize-harness`](https://github.com/dainslife/organize-harness) のパッケージ（`v1.0.0` タグ固定）として完全に分離され、固定 SHA-256 マニフェスト（`organize_gui/harness_manifest.json`）と一致する場合のみ呼び出します。不一致時は自動生成を拒否し、誤操作ガードは安全のため破滅的危険とみなします。
   - **選択 UI**: LLM 設定の **ルール生成ハーネス** で `制作者提供ハーネス` または `ユーザー定義ハーネス` のラジオボタンを選びます。**制作者提供ハーネス** を選ぶと、ユーザー定義ハーネス領域（パス・検索・作成・案内）は **取り消し線 + グレー文字で無効化** され、標準ハーネスのみ呼び出されます。
   - **ユーザー定義ハーネス**: `検索…` で Finder から Python ハーネスファイルを選ぶか、`作成` で OrGui 設定領域（`~/.config/organize-gui/harnesses/`）にテンプレートを生成してパスを設定します。このファイルは信頼するローカル Python コードとしてそのまま実行され、整合性検証の対象外です。
   - **ユーザー定義ハーネスにも誤操作ガード**: ユーザー定義ハーネスを **保存するとき** と、それを使って **生成するたび** に、既定値「いいえ」の 3 回警告を先に表示し、キャンセルすると保存・生成しません。ハーネスを切り替えても、ルールの危険度評価と誤操作ガードは検証済みの制作者提供ハーネス基準で動作し続けます。""",

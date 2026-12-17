@@ -157,9 +157,23 @@ def build_app() -> Path:
         ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "*.pyo"),
     )
 
-    # The harness is a separate dependency; ship it as a top-level package next
-    # to organize_gui and verify the bundled copy against the pinned manifest.
-    harness_src = ROOT / "packages" / "organize-harness" / "organize_harness"
+    # The harness lives in a separate Git repository and is installed as an
+    # external dependency. Locate the installed package (never a copy inside
+    # this repo), ship it next to organize_gui, and verify the bundled copy
+    # against the pinned manifest.
+    try:
+        import organize_harness
+    except ImportError as exc:  # pragma: no cover - environment setup error
+        raise SystemExit(
+            "organize-harness is not installed. Run: python -m pip install "
+            '"organize-harness @ git+https://github.com/dainslife/organize-harness.git@v1.0.0"'
+        ) from exc
+    harness_src = Path(organize_harness.__file__).resolve().parent
+    if harness_src == ROOT or ROOT in harness_src.parents:
+        raise SystemExit(
+            "organize_harness must come from the external dependency, not from this repo: "
+            f"{harness_src}"
+        )
     shutil.copytree(
         harness_src,
         bundled_app_dir / "organize_harness",

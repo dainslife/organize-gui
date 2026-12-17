@@ -1,8 +1,13 @@
 #!/usr/bin/env python3
-"""Regenerate organize_gui/harness_manifest.json from the external harness package.
+"""Regenerate organize_gui/harness_manifest.json from the installed external harness.
 
-Run after an intentional change to packages/organize-harness/organize_harness.
-The app verifies this digest before using the built-in harness.
+The harness source lives in its own repository:
+https://github.com/dainslife/organize-harness
+
+Bump the pinned tag in pyproject.toml / CI first, install the new release
+(`pip install "organize-harness @ git+...@vX.Y.Z"`), then run this script from
+the app checkout. The app verifies this digest before using the built-in
+harness.
 """
 
 from __future__ import annotations
@@ -21,19 +26,26 @@ from organize_gui.harness_runtime import (  # noqa: E402
     load_harness_manifest,
 )
 
-PACKAGE_DIR = ROOT / "packages" / "organize-harness" / "organize_harness"
+try:
+    import organize_harness
+except ImportError as exc:  # pragma: no cover - environment setup error
+    raise SystemExit(
+        "organize-harness is not installed. Install the pinned external package first."
+    ) from exc
+
+PACKAGE_DIR = Path(organize_harness.__file__).resolve().parent
+if PACKAGE_DIR == ROOT or ROOT in PACKAGE_DIR.parents:
+    raise SystemExit(
+        "organize_harness must come from the external dependency, not from this repo: "
+        f"{PACKAGE_DIR}"
+    )
 
 
 def main() -> int:
-    version = "1.0.0"
-    try:
-        version = str(load_harness_manifest()["version"])
-    except Exception:
-        pass
     payload = {
         "package": "organize-harness",
-        "version": version,
-        "api_version": 1,
+        "version": str(getattr(organize_harness, "__version__", "1.0.0")),
+        "api_version": int(getattr(organize_harness, "HARNESS_API_VERSION", 1)),
         "sha256": compute_harness_digest(PACKAGE_DIR),
     }
     HARNESS_MANIFEST_PATH.write_text(

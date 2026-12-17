@@ -11,6 +11,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+import organize_harness
+
 from organize_gui import harness_runtime, nl_parser
 from organize_gui.harness_runtime import (
     HARNESS_MANIFEST_PATH,
@@ -27,7 +29,8 @@ from organize_gui.harness_runtime import (
 )
 
 ROOT = Path(__file__).resolve().parent.parent
-PACKAGE_SRC = ROOT / "packages" / "organize-harness" / "organize_harness"
+# The harness is an external Git dependency; tests inspect the installed package.
+PACKAGE_SRC = Path(organize_harness.__file__).resolve().parent
 
 CUSTOM_HARNESS = '''\
 from organize_harness import (
