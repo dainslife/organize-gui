@@ -12,8 +12,8 @@
   - `organize_gui/engine.py`: `organize` 엔진 해석기 — 사용자 지정 경로(`~/.config/organize-gui/engine.json`) → Homebrew/앱 번들 venv(`libexec/bin/organize`) → 시스템 PATH 순으로 탐색하고, `<binary> --version`으로 실행 가능 여부·버전을 검증. 잘못된 사용자 경로는 번들 엔진으로 폴백
   - `organize_gui/rule_selection.py`: 규칙 목록 다중 선택(클릭·⌘/Ctrl·Shift·키보드)과 일괄 복제/삭제/이동 인덱스 변환 순수 로직. Tk 없이 단위 테스트 가능
   - `organize_gui/config.py`: `config.yaml` 경로 탐색, YAML 로드/저장(`.bak` 자동 백업), `check`/`sim`/`run` 서브프로세스 래퍼(선택 규칙은 `--stdin` 스냅샷), v3 필터/액션 프리셋 정의. 실행 파일 탐색은 `engine.py`에 위임
-  - `organize_gui/harness.py`: `organize` v3 문법 화이트리스트(`VALID_RULE_KEYS`, `VALID_FILTERS`, `VALID_ACTIONS`), 시스템 프롬프트(`ORGANIZE_V3_SYSTEM_PROMPT`), 결정론적 검증·자동 보정기, `organize check` 교차 검증
-  - `organize_gui/nl_parser.py`: Cal366 스타일 오프라인 한/영 자연어 파서(`parse_local_nl`), 사용자 API 키 기반 LLM 생성기(`generate_with_llm`, 실패 시 하네스 오류 피드백 기반 1회 자동 재시도), `~/.config/organize-gui/settings.json`(권한 `600`) 설정 관리
+  - `organize_gui/harness.py`: `organize` v3 문법 화이트리스트(`VALID_RULE_KEYS`, `VALID_FILTERS`, `VALID_ACTIONS`), 개인용 파일 유형 분류표(`CATEGORY_EXTENSIONS`·`CATEGORY_ALIASES`·`EXTENSION_CATEGORIES`, 20개 카테고리·약 490개 확장자), 시스템 프롬프트(`ORGANIZE_V3_SYSTEM_PROMPT` — 분류표 포함), `extension` 필터 정규화/카테고리 확장기, 결정론적 검증·자동 보정기, `organize check` 교차 검증. 파일 유형 취향은 `CATEGORY_EXTENSIONS`만 고치면 프롬프트·자동 확장·검증에 함께 반영됨
+  - `organize_gui/nl_parser.py`: Cal366 스타일 오프라인 한/영 자연어 파서(`parse_local_nl`, 명시적으로 입력한 새 확장자 `json`/`html`/`toml`/`blend`/`xcf`/`hwpx`/`odt`/`wps`/`ofd`/`jtd` 등은 인식), 사용자 API 키 기반 LLM 생성기(`generate_with_llm`, 실패 시 하네스 오류 피드백 기반 1회 자동 재시도), `~/.config/organize-gui/settings.json`(권한 `600`) 설정 관리
   - `organize_gui/gui.py`: Tkinter/ttk 네이티브 macOS GUI(상단 툴바, 자연어 규칙 생성 바, LLM 설정 모달, 다중 선택·우클릭 컨텍스트 메뉴 규칙 목록, 선택 범위 시뮬레이션/실행, 규칙 편집기/전체 YAML/한글 사용 매뉴얼 탭, 비동기 실행 콘솔)
   - `organize_gui/fsutil.py`: 원자적 파일 쓰기(`atomic_write_text/bytes`, 비밀 파일은 생성 시점부터 `0600`), 홈 경로 축약(`contract_home`), 로그 끝부분 읽기(`read_tail`) 공용 헬퍼
   - `organize_gui/cli.py`, `organize_gui/__main__.py`: CLI 진입점
@@ -29,6 +29,12 @@
 - **규칙 목록 다중 선택**: 클릭(단일), `⌘`/`Ctrl`+클릭(토글), `Shift`+클릭(기준 규칙부터 범위), `Cmd/Ctrl+A`(전체 선택), `Esc`/빈 영역 클릭(선택 해제). 하단 ON/OFF·이동·복제·삭제 버튼이 선택 규칙 전체에 적용됩니다
 - **규칙 우클릭 메뉴**: 이 규칙만 검사/시뮬레이션/실행, 이름 변경, 복제, 활성/비활성(다중 선택 시 모두 활성/비활성), 위/아래 이동, 삭제. 다중 선택 안의 규칙을 우클릭하면 선택을 유지하고, 밖의 규칙을 우클릭하면 그 규칙만 선택
 - **선택 범위 시뮬레이션/실행**: 규칙이 선택되면 상단 두 버튼이 `선택된 N개의 시뮬레이션` / `선택된 N개의 실제 실행`으로 바뀌고 선택한 규칙만 `organize --stdin` 스냅샷으로 실행합니다(`config.yaml` 미저장, 저장 전 편집 내용 포함, 실행만 확인 대화상자). 선택이 없으면 `전체 시뮬레이션` / `전체 실제 실행`으로 기존처럼 전체 config를 저장 후 실행합니다
+- **LLM 하네스 파일 유형 분류·확장자 필터 자동 보정**: `organize_gui/harness.py`에 개인용 파일 유형 분류표(20개 카테고리, 약 490개 확장자)를 추가하고 LLM 시스템 프롬프트에 주입.
+  - 카테고리: `documents`, `spreadsheets`, `presentations`, `ebooks`, `images`, `design`, `3d`, `audio`, `video`, `archives`, `data`, `config`, `web`, `code`, `fonts`, `disk_images_installers`, `email`, `calendars_contacts`, `subtitles`, `temporary`
+  - 각국 비주류 문서 포함: 한국 한컴(hwp/hwpx/hwt/hml/gul, cell, show, alz/egg), 일본 Ichitaro(jtd/jtt), 중국 WPS(wps/wpt, et/ett, dps/dpt)·OFD/CAJ/CEB(ofd/caj/ceb), iWork(pages/numbers/key), OpenDocument(odt/ods/odp/odg), WordPerfect/AbiWord/StarOffice(wpd/abw/sxw/sxc/sxi), XPS(xps/oxps), 전자책(epub/mobi/azw/azw3/fb2/djvu/cbz/cbr)
+  - 대표 분류: `json`→data+config, `html`→web+code, `csv`/`tsv`→spreadsheets+data, `toml`→config, `blend`→3d, `pptx`→presentations, `xcf`→design, `xlsx`→spreadsheets, `hwp`/`hwpx`→documents
+  - `extension` 필터에 카테고리 단어(`documents`, `문서`, `스프레드시트`, `3D` 등)가 오면 실제 확장자 목록으로 자동 확장(중복 제거). 대문자/선행 점/`*.`/`tar.gz`→`gz` 정규화, 쉼표 구분 문자열과 구버전 `extensions`/`file_extensions` 키 자동 변환, 분류표에 없는 확장자는 경고만 남기고 유지, 빈 값·비문자열·공백 포함 값은 검증 오류로 처리해 LLM 1회 재시도를 유도
+  - 오프라인 로컬 파서도 명시적으로 입력한 `json`, `html`, `toml`, `blend`, `xcf`, `hwpx`, `odt`, `wps`, `ofd`, `jtd` 등은 확장자로 인식(단어 충돌 우려가 있는 `ai`/`key`/`pages`/`log` 등은 제외)
 
 ### Fixed
 - **규칙 목록 클릭 하이라이트 불일치**: 클릭 직후 선택 하이라이트가 따라오지 않고 다음 클릭에야 이전 하이라이트가 생기던 문제, 같은 규칙을 반복 클릭해도 하이라이트가 갱신되지 않던 문제 수정. 선택 상태를 GUI가 직접 소유하고 클릭 직후 목록을 다시 그린 뒤 선택을 적용합니다

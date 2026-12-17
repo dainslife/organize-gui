@@ -688,6 +688,11 @@ MANUAL_TEXT: dict[str, str] = {
 5. 오프라인·개인정보 안내
   - 기본 기능은 100% 오프라인으로 동작하며 어떠한 데이터도 수집·전송하지 않습니다.
   - LLM 생성 기능 사용 시 프롬프트 전송 및 개인정보 처리는 사용자와 선택한 LLM 제공자 간의 책임입니다.
+
+6. LLM 규칙 생성과 파일 유형 분류 (선택)
+  - 자연어 규칙 생성에서 LLM 모드를 선택하면, 하네스가 organize v3 문법을 검증·보정합니다.
+  - "문서 정리", "스프레드시트 정리", "발표자료 정리"처럼 요청하면 확장자 필터를 해당 카테고리의 확장자 목록으로 만듭니다. 문서에는 PDF·Office 외에 한국 한컴(hwp/hwpx/hwt/hml/gul), 일본 Ichitaro(jtd/jtt), 중국 WPS(wps/wpt)·OFD/CAJ/CEB, iWork(pages/numbers/key), OpenDocument(odt/ods/odp), WordPerfect(wpd), AbiWord(abw), StarOffice(sxw/sxc/sxi), XPS(xps/oxps) 등 각국의 비주류 문서도 포함됩니다.
+  - CSV는 스프레드시트+데이터, JSON·YAML은 데이터+설정, HTML은 웹+코드처럼 여러 카테고리에 걸칠 수 있습니다. TOML=설정, BLEND=3D, PPTX=프레젠테이션, XCF=디자인, XLSX=스프레드시트로 분류합니다.
 """,
     "en": """[Organize GUI User Manual — organize v3]
 (English translation created with Gemini Neon)
@@ -733,6 +738,11 @@ MANUAL_TEXT: dict[str, str] = {
 5. Offline & Privacy
   - All core features operate 100% offline with zero telemetry or data collection.
   - If you enable the optional LLM feature, data handling is solely between you and your chosen LLM provider.
+
+6. LLM Rule Generation & File-Type Classification (optional)
+  - Choosing LLM mode in natural-language rule generation makes the harness validate and repair organize v3 syntax.
+  - Requests like "organize documents", "organize spreadsheets", or "organize slides" become extension filters containing that category's formats. Documents also include regional/non-mainstream formats: Korean Hancom (hwp/hwpx/hwt/hml/gul), Japanese Ichitaro (jtd/jtt), Chinese WPS (wps/wpt) and OFD/CAJ/CEB, iWork (pages/numbers/key), OpenDocument (odt/ods/odp), WordPerfect (wpd), AbiWord (abw), StarOffice (sxw/sxc/sxi), and XPS (xps/oxps).
+  - Some formats belong to more than one category: CSV = spreadsheets + data; JSON/YAML = data + config; HTML = web + code. TOML = config; BLEND = 3D; PPTX = presentations; XCF = design; XLSX = spreadsheets.
 """,
     "ja": """[Organize GUI ユーザーマニュアル — organize v3 対応]
 （日本語翻訳は Gemini Neon により作成されました）
@@ -777,6 +787,11 @@ MANUAL_TEXT: dict[str, str] = {
 5. オフライン動作とプライバシー
   - 基本機能は100%オフラインで動作し、個人情報の収集や外部送信は一切行いません。
   - LLM 機能を使用する場合のプライバシー管理は利用者と選択した LLM 提供者との間の責任となります。
+
+6. LLM ルール生成とファイル種別分類（任意）
+  - 自然言語ルール生成で LLM モードを選ぶと、ハーネスが organize v3 構文を検証・補正します。
+  - 「文書を整理」「スプレッドシートを整理」「プレゼン資料を整理」のような依頼は、そのカテゴリの拡張子リストを `extension` フィルタにします。文書には PDF・Office 以外に、韓国ハンコム(hwp/hwpx/hwt/hml/gul)、日本 Ichitaro(jtd/jtt)、中国 WPS(wps/wpt)・OFD/CAJ/CEB、iWork(pages/numbers/key)、OpenDocument(odt/ods/odp)、WordPerfect(wpd)、AbiWord(abw)、StarOffice(sxw/sxc/sxi)、XPS(xps/oxps) など各国の非主流形式も含まれます。
+  - CSV はスプレッドシート+データ、JSON・YAML はデータ+設定、HTML はウェブ+コードのように複数カテゴリにまたがります。TOML=設定、BLEND=3D、PPTX=プレゼンテーション、XCF=デザイン、XLSX=スプレッドシートです。
 """,
 }
 
