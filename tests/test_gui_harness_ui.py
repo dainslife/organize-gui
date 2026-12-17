@@ -119,6 +119,7 @@ class HarnessSettingsUiTest(unittest.TestCase):
     def test_builtin_selection_disables_and_strikes_through_custom_area(self) -> None:
         dialog = self._open_dialog()
         controls = dialog._harness_controls
+        palette = self.app._palette
         self.assertEqual(controls["mode_var"].get(), "builtin")
         self.assertIn("무결성 확인됨", controls["status_var"].get())
 
@@ -126,14 +127,14 @@ class HarnessSettingsUiTest(unittest.TestCase):
             entry = controls["path_entry"]
             self.assertEqual(str(entry.cget("state")), "disabled")
             self.assertIn("overstrike", self._font(entry))
-            self.assertEqual(str(entry.cget("foreground")), "#999999")
+            self.assertEqual(str(entry.cget("foreground")), palette.disabled)
             for key in ("browse_button", "create_button"):
                 btn = controls[key]
                 self.assertEqual(str(btn.cget("state")), "disabled")
                 self.assertIn("overstrike", self._font(btn))
-                self.assertEqual(str(btn.cget("fg")), "#999999")
+                self.assertEqual(str(btn.cget("fg")), palette.disabled)
             self.assertIn("overstrike", self._font(controls["custom_note"]))
-            self.assertEqual(str(controls["custom_note"].cget("foreground")), "#999999")
+            self.assertEqual(str(controls["custom_note"].cget("foreground")), palette.disabled)
             self.assertIn("overstrike", self._font(controls["path_label"]))
 
         assert_custom_disabled()
@@ -150,7 +151,7 @@ class HarnessSettingsUiTest(unittest.TestCase):
         entry = controls["path_entry"]
         self.assertEqual(str(entry.cget("state")), "normal")
         self.assertNotIn("overstrike", self._font(entry))
-        self.assertEqual(str(entry.cget("foreground")), "#222222")
+        self.assertEqual(str(entry.cget("foreground")), palette.field)
         for key in ("browse_button", "create_button"):
             self.assertEqual(str(controls[key].cget("state")), "normal")
             self.assertNotIn("overstrike", self._font(controls[key]))

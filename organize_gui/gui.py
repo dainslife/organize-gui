@@ -38,6 +38,7 @@ from organize_gui.fatfinger import (
     save_approvals,
 )
 from organize_gui.markdown_view import render_markdown
+from organize_gui.theme import palette_for
 from organize_gui.harness_runtime import (
     HarnessError,
     HarnessSettings,
@@ -219,6 +220,10 @@ class OrganizeGUI(tk.Tk):
         style.configure("Title.TLabel", font=("SF Pro Text", 13, "bold"))
         style.configure("Path.TLabel", font=("Menlo", 11))
         style.configure("Section.TLabel", font=("SF Pro Text", 11, "bold"))
+        # Follow the active system appearance for the hand-colored labels,
+        # links, hints and Markdown tag palette (native ttk widgets follow it
+        # on their own).
+        self._palette = palette_for(self)
 
     def _build_ui(self) -> None:
         # Top toolbar (2 rows so buttons never clip on narrower windows)
@@ -310,13 +315,13 @@ class OrganizeGUI(tk.Tk):
         ttk.Label(
             footer,
             textvariable=self.footer_versions_var,
-            foreground="#666666",
+            foreground=self._palette.muted,
             font=("SF Pro Text", 10),
         ).pack(side=tk.LEFT)
         self.footer_link = ttk.Label(
             footer,
             text=tr(self.lang, "settings_attribution"),
-            foreground="#0b5cff",
+            foreground=self._palette.link,
             cursor="hand2",
             font=("SF Pro Text", 10, "underline"),
         )
@@ -670,11 +675,11 @@ class OrganizeGUI(tk.Tk):
             name = str(rule.get("name") or f"Rule #{idx + 1}")
             self.rule_listbox.insert(tk.END, prefix + name)
             if not enabled:
-                self.rule_listbox.itemconfig(idx, foreground="#888888")
+                self.rule_listbox.itemconfig(idx, foreground=self._palette.disabled)
 
         if not self.rules:
             self.rule_listbox.insert(tk.END, tr(self.lang, "list_empty_hint"))
-            self.rule_listbox.itemconfig(0, foreground="#999999")
+            self.rule_listbox.itemconfig(0, foreground=self._palette.disabled)
 
         self.rule_count_var.set(tr(self.lang, "rules_count", n=len(self.rules)))
         self._render_rule_selection()
@@ -1826,7 +1831,7 @@ class OrganizeGUI(tk.Tk):
         ttk.Label(
             frm,
             textvariable=var_hint,
-            foreground="#666666",
+            foreground=self._palette.muted,
             font=("SF Pro Text", 10),
         ).grid(row=4, column=0, columnspan=2, sticky=tk.W, pady=(8, 8))
 
@@ -1846,7 +1851,7 @@ class OrganizeGUI(tk.Tk):
         ttk.Label(
             harness_frame,
             text=tr(self.lang, "harness_note_builtin"),
-            foreground="#666666",
+            foreground=self._palette.muted,
             font=("SF Pro Text", 10),
             wraplength=490,
             justify=tk.LEFT,
@@ -1891,7 +1896,7 @@ class OrganizeGUI(tk.Tk):
         lbl_custom_note = ttk.Label(
             harness_frame,
             text=tr(self.lang, "harness_note_custom"),
-            foreground="#666666",
+            foreground=self._palette.muted,
             font=("SF Pro Text", 10),
             wraplength=490,
             justify=tk.LEFT,
@@ -1901,7 +1906,7 @@ class OrganizeGUI(tk.Tk):
         ttk.Label(
             harness_frame,
             textvariable=var_harness_status,
-            foreground="#444444",
+            foreground=self._palette.subtle,
             font=("SF Pro Text", 10),
             wraplength=490,
             justify=tk.LEFT,
@@ -1912,7 +1917,7 @@ class OrganizeGUI(tk.Tk):
             state = tk.NORMAL if custom_enabled else tk.DISABLED
             normal = ("SF Pro Text", 11)
             struck = ("SF Pro Text", 11, "overstrike")
-            normal_fg, muted_fg = "#222222", "#999999"
+            normal_fg, muted_fg = self._palette.field, self._palette.disabled
 
             def ttk_state(widget: Any) -> None:
                 widget.configure(state="normal" if custom_enabled else "disabled")
@@ -1928,7 +1933,7 @@ class OrganizeGUI(tk.Tk):
             )
             lbl_custom_note.configure(
                 font=("SF Pro Text", 10) if custom_enabled else ("SF Pro Text", 10, "overstrike"),
-                foreground="#666666" if custom_enabled else muted_fg,
+                foreground=self._palette.muted if custom_enabled else muted_fg,
             )
             for button in (btn_browse, btn_create):
                 button.configure(
@@ -2211,7 +2216,7 @@ class OrganizeGUI(tk.Tk):
             row=0, column=1, sticky=tk.EW, pady=5
         )
         ttk.Label(
-            frm, text=tr(self.lang, "settings_lang_note"), foreground="#666666", font=("SF Pro Text", 10)
+            frm, text=tr(self.lang, "settings_lang_note"), foreground=self._palette.muted, font=("SF Pro Text", 10)
         ).grid(row=1, column=0, columnspan=2, sticky=tk.W, pady=(0, 8))
 
         ttk.Separator(frm, orient=tk.HORIZONTAL).grid(
@@ -2275,7 +2280,7 @@ class OrganizeGUI(tk.Tk):
         ttk.Label(
             frm,
             text=tr(self.lang, "settings_engine_note"),
-            foreground="#666666",
+            foreground=self._palette.muted,
             font=("SF Pro Text", 10),
             wraplength=610,
             justify=tk.LEFT,
@@ -2387,13 +2392,13 @@ class OrganizeGUI(tk.Tk):
         ).pack(side=tk.RIGHT)
 
         ttk.Label(
-            frm, text=tr(self.lang, "settings_privacy"), foreground="#666666", font=("SF Pro Text", 10)
+            frm, text=tr(self.lang, "settings_privacy"), foreground=self._palette.muted, font=("SF Pro Text", 10)
         ).grid(row=14, column=0, columnspan=2, sticky=tk.W, pady=(6, 6))
 
         attribution = ttk.Label(
             frm,
             text=tr(self.lang, "settings_attribution"),
-            foreground="#0b5cff",
+            foreground=self._palette.link,
             cursor="hand2",
             font=("SF Pro Text", 10, "underline"),
         )
@@ -2402,7 +2407,7 @@ class OrganizeGUI(tk.Tk):
 
         refresh_engine_ui()
         ttk.Label(
-            frm, textvariable=var_versions, foreground="#666666", font=("SF Pro Text", 10)
+            frm, textvariable=var_versions, foreground=self._palette.muted, font=("SF Pro Text", 10)
         ).grid(row=16, column=0, columnspan=2, sticky=tk.W, pady=(0, 8))
 
         btns = ttk.Frame(frm)
