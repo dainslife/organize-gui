@@ -13,13 +13,7 @@ import re
 import tkinter as tk
 from dataclasses import dataclass
 
-TEXT_COLOR = "#1f2328"
-HEADING_COLOR = "#0b3d77"
-MUTED_COLOR = "#57606a"
-CODE_COLOR = "#0a3069"
-CODE_BG = "#eef2f7"
-CODEBLOCK_BG = "#f6f8fa"
-RULE_COLOR = "#c8d1da"
+from organize_gui.theme import palette_for
 
 DEFAULT_FAMILY = "SF Pro Text"
 DEFAULT_MONO = "Menlo"
@@ -94,21 +88,29 @@ def render_markdown(
     base_size: int = 12,
 ) -> None:
     """Render ``markdown`` into a Tk Text widget using styled tags."""
+    palette = palette_for(widget)
+    widget.configure(
+        background=palette.bg,
+        foreground=palette.text,
+        insertbackground=palette.text,
+        selectbackground=palette.selection_bg,
+        selectforeground=palette.selection_fg,
+    )
     widget.delete("1.0", tk.END)
 
     base_styles: dict[str, dict[str, object]] = {
-        "md_h1": {"size": base_size + 8, "bold": True, "fg": HEADING_COLOR, "spacing1": 2, "spacing3": 8},
-        "md_h2": {"size": base_size + 3, "bold": True, "fg": HEADING_COLOR, "spacing1": 10, "spacing3": 4},
-        "md_h3": {"size": base_size + 1, "bold": True, "fg": TEXT_COLOR, "spacing1": 6, "spacing3": 2},
-        "md_body": {"size": base_size, "fg": TEXT_COLOR, "spacing1": 1, "spacing3": 1},
-        "md_body_indent": {"size": base_size, "fg": TEXT_COLOR, "lmargin1": 18, "lmargin2": 18, "spacing1": 1, "spacing3": 1},
-        "md_body_deep": {"size": base_size, "fg": TEXT_COLOR, "lmargin1": 52, "lmargin2": 52, "spacing1": 1, "spacing3": 1},
-        "md_bullet": {"size": base_size, "fg": TEXT_COLOR, "lmargin1": 18, "lmargin2": 30, "spacing1": 1, "spacing3": 1},
-        "md_bullet2": {"size": base_size, "fg": TEXT_COLOR, "lmargin1": 38, "lmargin2": 50, "spacing1": 1, "spacing3": 1},
-        "md_num": {"size": base_size, "fg": TEXT_COLOR, "lmargin1": 20, "lmargin2": 34, "spacing1": 1, "spacing3": 1},
-        "md_quote": {"size": base_size, "italic": True, "fg": MUTED_COLOR, "lmargin1": 18, "lmargin2": 18, "spacing1": 2, "spacing3": 2},
-        "md_codeblock": {"size": base_size - 1, "family": mono, "fg": TEXT_COLOR, "bg": CODEBLOCK_BG, "lmargin1": 18, "lmargin2": 18, "rmargin": 12, "spacing1": 0, "spacing3": 0},
-        "md_hr": {"size": base_size - 2, "fg": RULE_COLOR, "spacing1": 6, "spacing3": 6},
+        "md_h1": {"size": base_size + 8, "bold": True, "fg": palette.heading, "spacing1": 2, "spacing3": 8},
+        "md_h2": {"size": base_size + 3, "bold": True, "fg": palette.heading, "spacing1": 10, "spacing3": 4},
+        "md_h3": {"size": base_size + 1, "bold": True, "fg": palette.heading, "spacing1": 6, "spacing3": 2},
+        "md_body": {"size": base_size, "fg": palette.text, "spacing1": 1, "spacing3": 1},
+        "md_body_indent": {"size": base_size, "fg": palette.text, "lmargin1": 18, "lmargin2": 18, "spacing1": 1, "spacing3": 1},
+        "md_body_deep": {"size": base_size, "fg": palette.text, "lmargin1": 52, "lmargin2": 52, "spacing1": 1, "spacing3": 1},
+        "md_bullet": {"size": base_size, "fg": palette.text, "lmargin1": 18, "lmargin2": 30, "spacing1": 1, "spacing3": 1},
+        "md_bullet2": {"size": base_size, "fg": palette.text, "lmargin1": 38, "lmargin2": 50, "spacing1": 1, "spacing3": 1},
+        "md_num": {"size": base_size, "fg": palette.text, "lmargin1": 20, "lmargin2": 34, "spacing1": 1, "spacing3": 1},
+        "md_quote": {"size": base_size, "italic": True, "fg": palette.muted, "lmargin1": 18, "lmargin2": 18, "spacing1": 2, "spacing3": 2},
+        "md_codeblock": {"size": base_size - 1, "family": mono, "fg": palette.text, "bg": palette.code_bg, "lmargin1": 18, "lmargin2": 18, "rmargin": 12, "spacing1": 0, "spacing3": 0},
+        "md_hr": {"size": base_size - 2, "fg": palette.rule, "spacing1": 6, "spacing3": 6},
     }
     for name, style in base_styles.items():
         options: dict[str, object] = {
@@ -142,8 +144,8 @@ def render_markdown(
             if block in {"md_h1", "md_h2", "md_h3"}:
                 code_size = max(base_size + 1, int(style["size"]) - 3)
             font = (mono, code_size, _font_style(bold=block_bold or bold, italic=False))
-            fg = CODE_COLOR
-            bg = CODE_BG
+            fg = palette.text
+            bg = palette.code_bg
         else:
             font = (style.get("family", family), style["size"], _font_style(bold=block_bold or bold, italic=block_italic))
             fg = style["fg"]
