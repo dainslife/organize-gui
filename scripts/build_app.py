@@ -198,8 +198,7 @@ def build_app() -> Path:
         import organize_harness
     except ImportError as exc:  # pragma: no cover - environment setup error
         raise SystemExit(
-            "organize-harness is not installed. Run: python -m pip install "
-            '"organize-harness @ git+https://github.com/dainslife/organize-harness.git@v1.0.0"'
+            "organize-harness is not installed. Run: python -m pip install organize-harness==1.0.0"
         ) from exc
     harness_src = Path(organize_harness.__file__).resolve().parent
     if harness_src == ROOT or ROOT in harness_src.parents:

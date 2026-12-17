@@ -64,7 +64,7 @@ pip install "organize-gui[engine]"
 # または既存の organize-tool をそのまま利用
 pip install organize-gui
 ```
-> ハーネスは別リポジトリ [`dainslife/organize-harness`](https://github.com/dainslife/organize-harness) で配布されます（`v1.0.0` タグ固定）。ソースチェックアウトで `pip install .` やテスト実行をする前に `pip install "organize-harness @ git+https://github.com/dainslife/organize-harness.git@v1.0.0"` でインストールしてください。`python3 scripts/build_app.py` はインストール済みの外部パッケージを `Organize GUI.app` に同梱します。このリポジトリ内にハーネスのソースはありません。
+> ハーネスは別リポジトリ [`dainslife/organize-harness`](https://github.com/dainslife/organize-harness) で開発・配布され、PyPI の `organize-harness==1.0.0` としてインストールされます（アプリはインストール済みコピーを SHA-256 マニフェストで追加検証）。ソースチェックアウトでテストを実行する前に `pip install organize-harness==1.0.0` を実行してください。`python3 scripts/build_app.py` はインストール済みの外部パッケージを `Organize GUI.app` に同梱します。このリポジトリ内にハーネスのソースはありません。
 別途インストールしたエンジンは `sys.prefix/bin/organize`、次にシステム PATH の順で検出されます。
 
 ### 3. ソースからのビルドと起動

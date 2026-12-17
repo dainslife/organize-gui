@@ -64,7 +64,7 @@ pip install "organize-gui[engine]"
 # Or keep using an existing organize-tool
 pip install organize-gui
 ```
-> The harness is distributed from its own repository [`dainslife/organize-harness`](https://github.com/dainslife/organize-harness) (pinned `v1.0.0` tag). Before `pip install .` or running tests from a source checkout, install it with `pip install "organize-harness @ git+https://github.com/dainslife/organize-harness.git@v1.0.0"`. `python3 scripts/build_app.py` bundles the installed external package into `Organize GUI.app`; no harness source lives in this repository.
+> The harness is developed and distributed from its own repository [`dainslife/organize-harness`](https://github.com/dainslife/organize-harness) and installed from PyPI as `organize-harness==1.0.0` (the app additionally verifies the installed copy against its SHA-256 manifest). Before running tests from a source checkout, run `pip install organize-harness==1.0.0`. `python3 scripts/build_app.py` bundles the installed external package into `Organize GUI.app`; no harness source lives in this repository.
 A separately installed engine is discovered at `sys.prefix/bin/organize` first, then on the system PATH.
 
 ### 3. Build & Run from Source

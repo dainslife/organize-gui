@@ -63,7 +63,7 @@ pip install "organize-gui[engine]"
 # 또는 기존 organize-tool을 그대로 사용
 pip install organize-gui
 ```
-> 하네스는 별도 저장소 [`dainslife/organize-harness`](https://github.com/dainslife/organize-harness)에서 배포됩니다(`v1.0.0` 태그 핀). 소스 체크아웃에서 `pip install .`을 하거나 테스트를 돌리기 전에 `pip install "organize-harness @ git+https://github.com/dainslife/organize-harness.git@v1.0.0"`로 설치하세요. `python3 scripts/build_app.py`는 설치된 외부 패키지를 `Organize GUI.app`에 번들하며, 이 저장소 안에는 하네스 소스가 없습니다.
+> 하네스는 별도 저장소 [`dainslife/organize-harness`](https://github.com/dainslife/organize-harness)에서 개발·배포되며 PyPI `organize-harness==1.0.0`으로 설치됩니다(앱은 SHA-256 매니페스트로 설치본을 추가 검증). 소스 체크아웃에서 테스트를 돌리기 전에 `pip install organize-harness==1.0.0`을 실행하세요. `python3 scripts/build_app.py`는 설치된 외부 패키지를 `Organize GUI.app`에 번들하며, 이 저장소 안에는 하네스 소스가 없습니다.
 별도로 설치한 `organize`는 활성 venv의 `sys.prefix/bin/organize`에서 먼저 찾고, 없으면 시스템 PATH를 사용합니다.
 
 ### 3. 소스에서 실행 또는 `.app` 빌드
