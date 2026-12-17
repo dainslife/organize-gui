@@ -693,6 +693,14 @@ MANUAL_TEXT: dict[str, str] = {
   - 자연어 규칙 생성에서 LLM 모드를 선택하면, 하네스가 organize v3 문법을 검증·보정합니다.
   - "문서 정리", "스프레드시트 정리", "발표자료 정리"처럼 요청하면 확장자 필터를 해당 카테고리의 확장자 목록으로 만듭니다. 문서에는 PDF·Office 외에 한국 한컴(hwp/hwpx/hwt/hml/gul), 일본 Ichitaro(jtd/jtt), 중국 WPS(wps/wpt)·OFD/CAJ/CEB, iWork(pages/numbers/key), OpenDocument(odt/ods/odp), WordPerfect(wpd), AbiWord(abw), StarOffice(sxw/sxc/sxi), XPS(xps/oxps) 등 각국의 비주류 문서도 포함됩니다.
   - CSV는 스프레드시트+데이터, JSON·YAML은 데이터+설정, HTML은 웹+코드처럼 여러 카테고리에 걸칠 수 있습니다. TOML=설정, BLEND=3D, PPTX=프레젠테이션, XCF=디자인, XLSX=스프레드시트로 분류합니다.
+
+7. 자동 생성 안전 정책 (부정 사용·사보타주 대비)
+  - LLM과 로컬 파서가 만든 규칙은 편집기에 추가되기 전에 아래 정책을 강제로 통과합니다. 수동 편집/YAML 작성 규칙은 기존처럼 경고만 표시합니다.
+  - 금지 액션: shell, python, write, symlink, hardlink, 영구 delete. 자동 생성 규칙의 삭제는 휴지통(trash)만 허용됩니다.
+  - 금지 필터: python (임의 코드 실행).
+  - 대상 경로: 사용자 홈 아래 콘텐츠 폴더(~/Downloads, ~/Desktop, ~/Documents, ~/Pictures, ~/Music, ~/Movies, ~/Public 및 하위 폴더)와 /Volumes/<드라이브>/<하위 폴더>만 허용. /, ~, ~/Library, ~/Applications, ~/.ssh, ~/.config, ~/.aws, 시스템 폴더, 사용자/볼륨 루트, .. 경로 이탈, 첫 폴더의 와일드카드/플레이스홀더는 거부됩니다. 이동/복사 대상의 파일 내용 기반 플레이스홀더({filecontent...}, {regex...}, {exif...} 등)도 거부됩니다.
+  - trash/rename처럼 파일을 삭제·이름 변경하는 규칙에는 실질적인 필터(확장자, 구체적 이름, 0보다 큰 기간/크기, mimetype, duplicate, empty 등)가 최소 1개 필요합니다. name "*" / regex ".*" / not 전용 / filter_mode "none" / hash / 빈 태그 / 1년을 넘는 newer 기간 / 상한만 있는 size 등은 전체 매칭으로 간주해 거부합니다.
+  - 위반 시 LLM은 오류를 피드백받아 1회 자동 수정하며, 그래도 위반이면 규칙을 만들지 않고 오류를 표시합니다. LLM이 refusal로 거부하면 사유를 바로 보여 줍니다. 고급 액션·영구 삭제·시스템 경로는 수동 편집이나 YAML 탭에서 직접 작성하세요.
 """,
     "en": """[Organize GUI User Manual — organize v3]
 (English translation created with Gemini Neon)
@@ -743,6 +751,14 @@ MANUAL_TEXT: dict[str, str] = {
   - Choosing LLM mode in natural-language rule generation makes the harness validate and repair organize v3 syntax.
   - Requests like "organize documents", "organize spreadsheets", or "organize slides" become extension filters containing that category's formats. Documents also include regional/non-mainstream formats: Korean Hancom (hwp/hwpx/hwt/hml/gul), Japanese Ichitaro (jtd/jtt), Chinese WPS (wps/wpt) and OFD/CAJ/CEB, iWork (pages/numbers/key), OpenDocument (odt/ods/odp), WordPerfect (wpd), AbiWord (abw), StarOffice (sxw/sxc/sxi), and XPS (xps/oxps).
   - Some formats belong to more than one category: CSV = spreadsheets + data; JSON/YAML = data + config; HTML = web + code. TOML = config; BLEND = 3D; PPTX = presentations; XCF = design; XLSX = spreadsheets.
+
+7. Auto-Generation Safety Policy (abuse/sabotage resistance)
+  - Rules made by the LLM or local parser must pass this policy before being added to the editor. Hand-written rules/raw YAML keep warnings only.
+  - Blocked actions: shell, python, write, symlink, hardlink, permanent delete. Auto-generated cleanup may only use trash.
+  - Blocked filters: python (arbitrary code execution).
+  - Allowed targets: content folders under your home (~/Downloads, ~/Desktop, ~/Documents, ~/Pictures, ~/Music, ~/Movies, ~/Public and subfolders) and /Volumes/<drive>/<subfolder>. Rejected: /, ~, ~/Library, ~/Applications, ~/.ssh, ~/.config, ~/.aws, system folders, user/volume roots, .. traversal, wildcard/placeholder first folder names, and content-derived destination placeholders ({filecontent...}, {regex...}, {exif...}, etc.).
+  - trash/rename rules need at least one genuinely narrowing filter (extension, concrete name, time window/search older than N, size lower bound above zero, mimetype, duplicate, empty, etc.). name "*", regex ".*", only not, filter_mode "none", hash, empty tags, a newer window over 1 year, or upper-bound-only size do not count.
+  - On violation the LLM gets error feedback and one automatic repair try; if still invalid no rule is added and an error is shown. An LLM refusal shows its reason immediately. Use manual editing/raw YAML for advanced actions, permanent deletion, or system paths.
 """,
     "ja": """[Organize GUI ユーザーマニュアル — organize v3 対応]
 （日本語翻訳は Gemini Neon により作成されました）
@@ -792,6 +808,14 @@ MANUAL_TEXT: dict[str, str] = {
   - 自然言語ルール生成で LLM モードを選ぶと、ハーネスが organize v3 構文を検証・補正します。
   - 「文書を整理」「スプレッドシートを整理」「プレゼン資料を整理」のような依頼は、そのカテゴリの拡張子リストを `extension` フィルタにします。文書には PDF・Office 以外に、韓国ハンコム(hwp/hwpx/hwt/hml/gul)、日本 Ichitaro(jtd/jtt)、中国 WPS(wps/wpt)・OFD/CAJ/CEB、iWork(pages/numbers/key)、OpenDocument(odt/ods/odp)、WordPerfect(wpd)、AbiWord(abw)、StarOffice(sxw/sxc/sxi)、XPS(xps/oxps) など各国の非主流形式も含まれます。
   - CSV はスプレッドシート+データ、JSON・YAML はデータ+設定、HTML はウェブ+コードのように複数カテゴリにまたがります。TOML=設定、BLEND=3D、PPTX=プレゼンテーション、XCF=デザイン、XLSX=スプレッドシートです。
+
+7. 自動生成セーフティポリシー（不正利用・サボタージュ対策）
+  - LLM とローカル解析が作ったルールは、エディタに追加される前に下記ポリシーを強制検査されます。手動編集/YAML のルールは従来どおり警告のみです。
+  - 禁止アクション: shell, python, write, symlink, hardlink, 永久 delete。自動生成ルールの削除はゴミ箱 (trash) のみ許可されます。
+  - 禁止フィルタ: python（任意コード実行）。
+  - 対象パス: ユーザーホーム配下のコンテンツフォルダ (~/Downloads, ~/Desktop, ~/Documents, ~/Pictures, ~/Music, ~/Movies, ~/Public とそのサブフォルダ) および /Volumes/<ドライブ>/<サブフォルダ> のみ許可。/, ~, ~/Library, ~/Applications, ~/.ssh, ~/.config, ~/.aws, システムフォルダ, ユーザー/ボリュームルート, .. による逸脱, 先頭フォルダのワイルドカード/プレースホルダーは拒否されます。移動/コピー先のファイル内容由来プレースホルダー ({filecontent...}, {regex...}, {exif...} など) も拒否されます。
+  - trash/rename のようにファイルを削除・改名するルールには、実効的な絞り込みフィルタ（拡張子、具体的な名前、0 より大きい期間/サイズ、mimetype、duplicate、empty など）が最低 1 個必要です。name "*", regex ".*", not のみ, filter_mode "none", hash, 空のタグ, 1 年を超える newer 期間, 上限だけの size などは全体一致とみなし拒否します。
+  - 違反時は LLM にエラーを返して 1 回自動修正し、それでも違反ならルールを作らずエラーを表示します。LLM が refusal で拒否した場合は理由をすぐ表示します。高度なアクション・永久削除・システムパスは手動編集または YAML タブで記述してください。
 """,
 }
 

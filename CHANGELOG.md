@@ -12,8 +12,8 @@
   - `organize_gui/engine.py`: `organize` 엔진 해석기 — 사용자 지정 경로(`~/.config/organize-gui/engine.json`) → Homebrew/앱 번들 venv(`libexec/bin/organize`) → 시스템 PATH 순으로 탐색하고, `<binary> --version`으로 실행 가능 여부·버전을 검증. 잘못된 사용자 경로는 번들 엔진으로 폴백
   - `organize_gui/rule_selection.py`: 규칙 목록 다중 선택(클릭·⌘/Ctrl·Shift·키보드)과 일괄 복제/삭제/이동 인덱스 변환 순수 로직. Tk 없이 단위 테스트 가능
   - `organize_gui/config.py`: `config.yaml` 경로 탐색, YAML 로드/저장(`.bak` 자동 백업), `check`/`sim`/`run` 서브프로세스 래퍼(선택 규칙은 `--stdin` 스냅샷), v3 필터/액션 프리셋 정의. 실행 파일 탐색은 `engine.py`에 위임
-  - `organize_gui/harness.py`: `organize` v3 문법 화이트리스트(`VALID_RULE_KEYS`, `VALID_FILTERS`, `VALID_ACTIONS`), 개인용 파일 유형 분류표(`CATEGORY_EXTENSIONS`·`CATEGORY_ALIASES`·`EXTENSION_CATEGORIES`, 20개 카테고리·약 490개 확장자), 시스템 프롬프트(`ORGANIZE_V3_SYSTEM_PROMPT` — 분류표 포함), `extension` 필터 정규화/카테고리 확장기, 결정론적 검증·자동 보정기, `organize check` 교차 검증. 파일 유형 취향은 `CATEGORY_EXTENSIONS`만 고치면 프롬프트·자동 확장·검증에 함께 반영됨
-  - `organize_gui/nl_parser.py`: Cal366 스타일 오프라인 한/영 자연어 파서(`parse_local_nl`, 명시적으로 입력한 새 확장자 `json`/`html`/`toml`/`blend`/`xcf`/`hwpx`/`odt`/`wps`/`ofd`/`jtd` 등은 인식), 사용자 API 키 기반 LLM 생성기(`generate_with_llm`, 실패 시 하네스 오류 피드백 기반 1회 자동 재시도), `~/.config/organize-gui/settings.json`(권한 `600`) 설정 관리
+  - `organize_gui/harness.py`: `organize` v3 문법 화이트리스트(`VALID_RULE_KEYS`, `VALID_FILTERS`, `VALID_ACTIONS`), 개인용 파일 유형 분류표(`CATEGORY_EXTENSIONS`·`CATEGORY_ALIASES`·`EXTENSION_CATEGORIES`, 20개 카테고리·약 490개 확장자), 시스템 프롬프트(`ORGANIZE_V3_SYSTEM_PROMPT` — 분류표 + `GENERATION SAFETY POLICY` 포함), `extension` 필터 정규화/카테고리 확장기, **자동 생성 안전 정책**(`generation_safety_errors`, `GENERATION_BLOCKED_ACTIONS/FILTERS`, `GENERATION_NARROWING_REQUIRED_ACTIONS`, `GENERATION_SAFETY_PROMPT`, `extract_refusal`), 결정론적 검증·자동 보정기, `organize check` 교차 검증. 파일 유형 취향은 `CATEGORY_EXTENSIONS`만 고치면 프롬프트·자동 확장·검증에 함께 반영됨
+  - `organize_gui/nl_parser.py`: Cal366 스타일 오프라인 한/영 자연어 파서(`parse_local_nl`, 명시적으로 입력한 새 확장자 `json`/`html`/`toml`/`blend`/`xcf`/`hwpx`/`odt`/`wps`/`ofd`/`jtd` 등은 인식), 사용자 API 키 기반 LLM 생성기(`generate_with_llm`, 실패 시 하네스 오류 피드백 기반 1회 자동 재시도). **두 생성 경로 모두 결과를 `generation_safety_errors()`로 강제 검사**하며, LLM 응답은 32KB 상한과 `refusal:` 계약(`extract_refusal`)을 먼저 처리함. `~/.config/organize-gui/settings.json`(권한 `600`) 설정 관리
   - `organize_gui/gui.py`: Tkinter/ttk 네이티브 macOS GUI(상단 툴바, 자연어 규칙 생성 바, LLM 설정 모달, 다중 선택·우클릭 컨텍스트 메뉴 규칙 목록, 선택 범위 시뮬레이션/실행, 규칙 편집기/전체 YAML/한글 사용 매뉴얼 탭, 비동기 실행 콘솔)
   - `organize_gui/fsutil.py`: 원자적 파일 쓰기(`atomic_write_text/bytes`, 비밀 파일은 생성 시점부터 `0600`), 홈 경로 축약(`contract_home`), 로그 끝부분 읽기(`read_tail`) 공용 헬퍼
   - `organize_gui/cli.py`, `organize_gui/__main__.py`: CLI 진입점
@@ -35,6 +35,13 @@
   - 대표 분류: `json`→data+config, `html`→web+code, `csv`/`tsv`→spreadsheets+data, `toml`→config, `blend`→3d, `pptx`→presentations, `xcf`→design, `xlsx`→spreadsheets, `hwp`/`hwpx`→documents
   - `extension` 필터에 카테고리 단어(`documents`, `문서`, `스프레드시트`, `3D` 등)가 오면 실제 확장자 목록으로 자동 확장(중복 제거). 대문자/선행 점/`*.`/`tar.gz`→`gz` 정규화, 쉼표 구분 문자열과 구버전 `extensions`/`file_extensions` 키 자동 변환, 분류표에 없는 확장자는 경고만 남기고 유지, 빈 값·비문자열·공백 포함 값은 검증 오류로 처리해 LLM 1회 재시도를 유도
   - 오프라인 로컬 파서도 명시적으로 입력한 `json`, `html`, `toml`, `blend`, `xcf`, `hwpx`, `odt`, `wps`, `ofd`, `jtd` 등은 확장자로 인식(단어 충돌 우려가 있는 `ai`/`key`/`pages`/`log` 등은 제외)
+- **자동 생성 안전 정책 (부정 사용·사보타주 대비)**: LLM·로컬 파서가 만든 규칙을 편집기에 적용하기 전에 `organize_gui/harness.py`의 `generation_safety_errors()`가 강제 검사. 시스템 프롬프트와 독립적으로 동작하므로 프롬프트 인젝션·모델 오작동으로 우회되지 않음.
+  - 금지 액션: `shell`, `python`, `write`, `symlink`, `hardlink`, 영구 `delete` (자동 생성 삭제는 `trash`만). 금지 필터: `python`.
+  - 경로 제한: 사용자 홈 아래 콘텐츠 폴더(`~/Downloads`, `~/Desktop`, `~/Documents`, `~/Pictures`, `~/Music`, `~/Movies`, `~/Public` 및 하위)와 `/Volumes/<드라이브>/<하위>`만 허용. `/`, `~`, `~/Library`, `~/Applications`, `~/.ssh`/`~/.config`/`~/.aws` 등 숨김 폴더, 시스템 폴더, 사용자/볼륨 루트, `..` 이탈, 첫 폴더 와일드카드/플레이스홀더 거부. 이동/복사 대상의 파일 내용 기반 플레이스홀더(`{filecontent...}`, `{regex...}`, `{exif...}`, `{macos_tags}` 등)와 슬래시/`..`가 든 플레이스홀더도 거부(안전한 `{path...}`, `{extension}`, `{created...}`, `{now()...}`, `{counter}`, `{hash}` 등만 허용)
+  - `trash`/`rename` 규칙에는 실질적 좁히기 필터 최소 1개 필수. 필터 없음, `name: "*"`, `regex: ".*"`, `not` 전용, `filter_mode: none`, 0일/0바이트, 1년 초과 `newer` 기간, 상한만 있는 `size`(`< 999TB` 등), `hash`, 빈 `macos_tags`/`exif`는 전체 매칭으로 거부. move/copy는 필터 없이도 허용하되 경로 제한은 동일
+  - 구조 제한: LLM 원문 응답 32,000자, 필터 32개, 액션 16개, locations 16개
+  - 위반 시 LLM은 오류 목록을 피드백받아 1회 자동 수정 후에도 위반이면 `RuntimeError`로 거부(규칙 미적용). LLM이 `refusal: "<사유>"` YAML로 거부하면 재시도 없이 사유를 오류로 표시. 로컬 파서는 `ValueError("로컬 파서 안전 정책 오류: ...")`로 차단
+  - 수동 편집기/YAML로 작성한 규칙에는 이 정책을 적용하지 않음(기존 경고-only `safety_warnings()` 유지). 고급 액션·영구 삭제·시스템 경로가 필요하면 수동으로 작성
 
 ### Fixed
 - **규칙 목록 클릭 하이라이트 불일치**: 클릭 직후 선택 하이라이트가 따라오지 않고 다음 클릭에야 이전 하이라이트가 생기던 문제, 같은 규칙을 반복 클릭해도 하이라이트가 갱신되지 않던 문제 수정. 선택 상태를 GUI가 직접 소유하고 클릭 직후 목록을 다시 그린 뒤 선택을 적용합니다
