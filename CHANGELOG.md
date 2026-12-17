@@ -10,10 +10,11 @@
   - LLM이 생성한 YAML은 반드시 `organize_gui/harness.py`의 `sanitize_and_validate_rule()`을 통과해야 하며, `organize` v1/v2 구버전 키(`folders`, `filename`, `filesize`, `{trash: true}` 등)는 v3 문법으로 자동 보정하거나 차단합니다.
 - **모듈 구조**
   - `organize_gui/engine.py`: `organize` 엔진 해석기 — 사용자 지정 경로(`~/.config/organize-gui/engine.json`) → Homebrew/앱 번들 venv(`libexec/bin/organize`) → 시스템 PATH 순으로 탐색하고, `<binary> --version`으로 실행 가능 여부·버전을 검증. 잘못된 사용자 경로는 번들 엔진으로 폴백
-  - `organize_gui/config.py`: `config.yaml` 경로 탐색, YAML 로드/저장(`.bak` 자동 백업), `check`/`sim`/`run` 서브프로세스 래퍼, v3 필터/액션 프리셋 정의. 실행 파일 탐색은 `engine.py`에 위임
+  - `organize_gui/rule_selection.py`: 규칙 목록 다중 선택(클릭·⌘/Ctrl·Shift·키보드)과 일괄 복제/삭제/이동 인덱스 변환 순수 로직. Tk 없이 단위 테스트 가능
+  - `organize_gui/config.py`: `config.yaml` 경로 탐색, YAML 로드/저장(`.bak` 자동 백업), `check`/`sim`/`run` 서브프로세스 래퍼(선택 규칙은 `--stdin` 스냅샷), v3 필터/액션 프리셋 정의. 실행 파일 탐색은 `engine.py`에 위임
   - `organize_gui/harness.py`: `organize` v3 문법 화이트리스트(`VALID_RULE_KEYS`, `VALID_FILTERS`, `VALID_ACTIONS`), 시스템 프롬프트(`ORGANIZE_V3_SYSTEM_PROMPT`), 결정론적 검증·자동 보정기, `organize check` 교차 검증
   - `organize_gui/nl_parser.py`: Cal366 스타일 오프라인 한/영 자연어 파서(`parse_local_nl`), 사용자 API 키 기반 LLM 생성기(`generate_with_llm`, 실패 시 하네스 오류 피드백 기반 1회 자동 재시도), `~/.config/organize-gui/settings.json`(권한 `600`) 설정 관리
-  - `organize_gui/gui.py`: Tkinter/ttk 네이티브 macOS GUI(상단 툴바, 자연어 규칙 생성 바, LLM 설정 모달, 규칙 목록, 규칙 편집기/전체 YAML/한글 사용 매뉴얼 탭, 비동기 실행 콘솔)
+  - `organize_gui/gui.py`: Tkinter/ttk 네이티브 macOS GUI(상단 툴바, 자연어 규칙 생성 바, LLM 설정 모달, 다중 선택·우클릭 컨텍스트 메뉴 규칙 목록, 선택 범위 시뮬레이션/실행, 규칙 편집기/전체 YAML/한글 사용 매뉴얼 탭, 비동기 실행 콘솔)
   - `organize_gui/fsutil.py`: 원자적 파일 쓰기(`atomic_write_text/bytes`, 비밀 파일은 생성 시점부터 `0600`), 홈 경로 축약(`contract_home`), 로그 끝부분 읽기(`read_tail`) 공용 헬퍼
   - `organize_gui/cli.py`, `organize_gui/__main__.py`: CLI 진입점
   - `scripts/build_app.py`: 순수 Python PNG/ICNS 아이콘 생성 + 자체 번들(`Contents/Resources/app/organize_gui`)을 포함한 `Organize GUI.app` 빌드 스크립트
@@ -21,6 +22,16 @@
   1. `python3 -m unittest discover -s tests -v` (전체 단위 테스트 통과 확인)
   2. `python3 scripts/build_app.py` (`Organize GUI.app` 번들 최신화 — `Organize GUI.app/Contents/Resources/app/organize_gui`에 소스 코드가 복사되므로 코드 수정 후 반드시 재빌드 필요)
   3. `plutil -lint "Organize GUI.app/Contents/Info.plist"`
+
+## [Unreleased]
+
+### Added
+- **규칙 목록 다중 선택**: 클릭(단일), `⌘`/`Ctrl`+클릭(토글), `Shift`+클릭(기준 규칙부터 범위), `Cmd/Ctrl+A`(전체 선택), `Esc`/빈 영역 클릭(선택 해제). 하단 ON/OFF·이동·복제·삭제 버튼이 선택 규칙 전체에 적용됩니다
+- **규칙 우클릭 메뉴**: 이 규칙만 검사/시뮬레이션/실행, 이름 변경, 복제, 활성/비활성(다중 선택 시 모두 활성/비활성), 위/아래 이동, 삭제. 다중 선택 안의 규칙을 우클릭하면 선택을 유지하고, 밖의 규칙을 우클릭하면 그 규칙만 선택
+- **선택 범위 시뮬레이션/실행**: 규칙이 선택되면 상단 두 버튼이 `선택된 N개의 시뮬레이션` / `선택된 N개의 실제 실행`으로 바뀌고 선택한 규칙만 `organize --stdin` 스냅샷으로 실행합니다(`config.yaml` 미저장, 저장 전 편집 내용 포함, 실행만 확인 대화상자). 선택이 없으면 `전체 시뮬레이션` / `전체 실제 실행`으로 기존처럼 전체 config를 저장 후 실행합니다
+
+### Fixed
+- **규칙 목록 클릭 하이라이트 불일치**: 클릭 직후 선택 하이라이트가 따라오지 않고 다음 클릭에야 이전 하이라이트가 생기던 문제, 같은 규칙을 반복 클릭해도 하이라이트가 갱신되지 않던 문제 수정. 선택 상태를 GUI가 직접 소유하고 클릭 직후 목록을 다시 그린 뒤 선택을 적용합니다
 
 ## [0.9.2] - 2026-12-12
 
