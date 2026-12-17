@@ -31,7 +31,30 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "btn_check": "문법 검사",
         "btn_sim": "시뮬레이션",
         "btn_run": "실제 실행",
-        "sched_on": "자동 실행: ON",
+
+        "btn_sim_all": "전체 시뮬레이션",
+        "btn_run_all": "전체 실제 실행",
+        "btn_sim_selected": "선택된 {n}개의 시뮬레이션",
+        "btn_run_selected": "선택된 {n}개의 실제 실행",
+        "menu_check_rule": "이 규칙만 검사",
+        "menu_sim_rule": "이 규칙만 시뮬레이션",
+        "menu_run_rule": "이 규칙만 실행…",
+        "menu_rename": "이름 변경…",
+        "menu_duplicate": "복제",
+        "menu_duplicate_many": "선택한 {n}개 복제",
+        "menu_activate": "활성화",
+        "menu_deactivate": "비활성화",
+        "menu_activate_all": "모두 활성화",
+        "menu_deactivate_all": "모두 비활성화",
+        "menu_move_up": "위로 이동",
+        "menu_move_down": "아래로 이동",
+        "menu_delete": "삭제…",
+        "menu_delete_many": "선택한 {n}개 삭제…",
+        "rename_title": "규칙 이름 변경",
+        "rename_prompt": "새 규칙 이름:",
+        "rename_empty": "규칙 이름은 비워 둘 수 없습니다.",
+        "cmd_scope_rule": "규칙 '{name}'",
+        "cmd_scope_selected": "선택된 {n}개 규칙",        "sched_on": "자동 실행: ON",
         "sched_off": "자동 실행: OFF",
         "btn_app_settings": "설정 / 정보",
         "nl_label": "자연어 규칙 생성:",
@@ -162,6 +185,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "recipe_added_title": "예제 규칙 추가됨",
         "confirm_del_title": "규칙 삭제",
         "confirm_del_body": "'{name}' 규칙을 삭제할까요?",
+        "confirm_del_multi_body": "선택한 {n}개 규칙을 삭제할까요?\n{rules}",
         "confirm_discard_title": "저장되지 않은 변경사항",
         "confirm_discard_body": "저장하지 않은 변경사항을 버리고 다른 파일을 열까요?",
         "dlg_open_config": "organize config.yaml 열기",
@@ -175,6 +199,10 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "err_save_title": "저장 실패",
         "confirm_run_title": "실제 실행 확인",
         "confirm_run_body": "실제로 `organize run`을 실행할까요?\n규칙에 따라 파일이 이동되거나 휴지통으로 옮겨질 수 있습니다.",
+        "confirm_run_selected_title": "선택 규칙 실제 실행",
+        "confirm_run_rule_body": "'{name}' 규칙만 실제 실행할까요?\n규칙에 따라 파일이 이동되거나 휴지통으로 옮겨질 수 있습니다.",
+        "confirm_run_selected_body": "선택한 {n}개 규칙만 실제 실행할까요?\n{rules}\n\n규칙에 따라 파일이 이동되거나 휴지통으로 옮겨질 수 있습니다.",
+        "confirm_run_unsaved_note": "저장하지 않은 편집 내용을 기준으로 실행됩니다.",
         "cmd_running": "실행 중…",
         "cmd_running_title": "organize {action} 실행 중",
         "status_ok": "성공",
@@ -209,7 +237,30 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "btn_check": "Check",
         "btn_sim": "Simulate",
         "btn_run": "Run",
-        "sched_on": "Auto-Run: ON",
+
+        "btn_sim_all": "Simulate All",
+        "btn_run_all": "Run All",
+        "btn_sim_selected": "Simulate {n} Selected",
+        "btn_run_selected": "Run {n} Selected",
+        "menu_check_rule": "Check This Rule Only",
+        "menu_sim_rule": "Simulate This Rule Only",
+        "menu_run_rule": "Run This Rule Only…",
+        "menu_rename": "Rename…",
+        "menu_duplicate": "Duplicate",
+        "menu_duplicate_many": "Duplicate {n} Selected",
+        "menu_activate": "Enable",
+        "menu_deactivate": "Disable",
+        "menu_activate_all": "Enable All Selected",
+        "menu_deactivate_all": "Disable All Selected",
+        "menu_move_up": "Move Up",
+        "menu_move_down": "Move Down",
+        "menu_delete": "Delete…",
+        "menu_delete_many": "Delete {n} Selected…",
+        "rename_title": "Rename Rule",
+        "rename_prompt": "New rule name:",
+        "rename_empty": "A rule name cannot be empty.",
+        "cmd_scope_rule": "rule '{name}'",
+        "cmd_scope_selected": "{n} selected rules",        "sched_on": "Auto-Run: ON",
         "sched_off": "Auto-Run: OFF",
         "btn_app_settings": "Settings / About",
         "nl_label": "Natural Language Rule:",
@@ -341,6 +392,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "recipe_added_title": "Sample rule added",
         "confirm_del_title": "Delete rule",
         "confirm_del_body": "Delete the rule '{name}'?",
+        "confirm_del_multi_body": "Delete the {n} selected rules?\n{rules}",
         "confirm_discard_title": "Unsaved changes",
         "confirm_discard_body": "Discard unsaved changes and open another file?",
         "dlg_open_config": "Open organize config.yaml",
@@ -354,6 +406,10 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "err_save_title": "Save failed",
         "confirm_run_title": "Confirm real run",
         "confirm_run_body": "Run `organize run` for real?\nFiles may be moved or sent to Trash according to your rules.",
+        "confirm_run_selected_title": "Run Selected Rules",
+        "confirm_run_rule_body": "Run only the rule '{name}'?\nFiles may be moved or sent to Trash according to your rules.",
+        "confirm_run_selected_body": "Run only the {n} selected rules?\n{rules}\n\nFiles may be moved or sent to Trash according to your rules.",
+        "confirm_run_unsaved_note": "Unsaved edits are included in this run.",
         "cmd_running": "Running…",
         "cmd_running_title": "organize {action} running",
         "status_ok": "OK",
@@ -388,7 +444,30 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "btn_check": "構文チェック",
         "btn_sim": "シミュレーション",
         "btn_run": "実行",
-        "sched_on": "自動実行: ON",
+
+        "btn_sim_all": "すべてシミュレーション",
+        "btn_run_all": "すべて実行",
+        "btn_sim_selected": "選択した{n}件をシミュレーション",
+        "btn_run_selected": "選択した{n}件を実行",
+        "menu_check_rule": "このルールのみチェック",
+        "menu_sim_rule": "このルールのみシミュレーション",
+        "menu_run_rule": "このルールのみ実行…",
+        "menu_rename": "名前を変更…",
+        "menu_duplicate": "複製",
+        "menu_duplicate_many": "選択した{n}件を複製",
+        "menu_activate": "有効化",
+        "menu_deactivate": "無効化",
+        "menu_activate_all": "選択をすべて有効化",
+        "menu_deactivate_all": "選択をすべて無効化",
+        "menu_move_up": "上へ移動",
+        "menu_move_down": "下へ移動",
+        "menu_delete": "削除…",
+        "menu_delete_many": "選択した{n}件を削除…",
+        "rename_title": "ルール名の変更",
+        "rename_prompt": "新しいルール名:",
+        "rename_empty": "ルール名は空にできません。",
+        "cmd_scope_rule": "ルール「{name}」",
+        "cmd_scope_selected": "選択した{n}件のルール",        "sched_on": "自動実行: ON",
         "sched_off": "自動実行: OFF",
         "btn_app_settings": "設定 / 情報",
         "nl_label": "自然言語ルール作成:",
@@ -519,6 +598,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "recipe_added_title": "サンプルルール追加済み",
         "confirm_del_title": "ルール削除",
         "confirm_del_body": "ルール「{name}」を削除しますか?",
+        "confirm_del_multi_body": "選択した{n}件のルールを削除しますか?\n{rules}",
         "confirm_discard_title": "未保存の変更",
         "confirm_discard_body": "未保存の変更を破棄して別のファイルを開きますか?",
         "dlg_open_config": "organize config.yaml を開く",
@@ -532,6 +612,10 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "err_save_title": "保存に失敗しました",
         "confirm_run_title": "実行の確認",
         "confirm_run_body": "実際に `organize run` を実行しますか?\nルールに従ってファイルの移動やゴミ箱への移動が行われることがあります。",
+        "confirm_run_selected_title": "選択ルールの実行",
+        "confirm_run_rule_body": "ルール「{name}」のみ実行しますか?\nルールに従ってファイルが移動またはゴミ箱へ移動することがあります。",
+        "confirm_run_selected_body": "選択した{n}件のルールのみ実行しますか?\n{rules}\n\nルールに従ってファイルが移動またはゴミ箱へ移動することがあります。",
+        "confirm_run_unsaved_note": "保存していない編集内容を基準に実行されます。",
         "cmd_running": "実行中…",
         "cmd_running_title": "organize {action} 実行中",
         "status_ok": "成功",
@@ -570,6 +654,11 @@ MANUAL_TEXT: dict[str, str] = {
      (시뮬레이션은 파일을 실제로 옮기거나 지우지 않습니다.)
   ④ 결과가 의도한 대로 맞으면 [실제 실행] 버튼을 눌러 적용합니다.
   ⑤ 저장(⌘S) 시 기존 config.yaml은 같은 폴더에 config.yaml.bak으로 자동 백업됩니다.
+  ⑥ 규칙 목록에서 클릭·⌘클릭·Shift+클릭으로 여러 규칙을 선택할 수 있습니다.
+     - 선택된 규칙이 있으면 [시뮬레이션]/[실제 실행] 버튼이 '선택된 N개의 …'로 바뀌며
+       선택한 규칙만 검사·시뮬레이션·실행합니다. (config.yaml은 저장하지 않고 현재 편집 스냅샷 사용)
+     - 선택 해제: 목록 빈 영역 클릭 또는 Esc. 선택이 없으면 '전체 …'로 모든 규칙을 실행합니다.
+     - 규칙 우클릭: 이 규칙만 검사/시뮬레이션/실행, 이름 변경, 복제, 활성/비활성, 위/아래 이동, 삭제.
 
 2. 대표 예제: 다운받은 지 7일 지난 .dmg 파일 제거
   - 감시 폴더(locations): ~/Downloads
@@ -609,6 +698,12 @@ MANUAL_TEXT: dict[str, str] = {
   3) Always click [Simulate] first to preview changes safely without touching files.
   4) Click [Run] when the simulation output matches your expectations.
   5) Saving (⌘S) automatically creates a config.yaml.bak backup in the same folder.
+  6) Multi-select rules with click / ⌘-click / Shift-click in the rule list.
+     - With a selection, [Simulate]/[Run] read "N Selected" and test only those rules via
+       an in-memory snapshot (config.yaml is not saved).
+     - Clear the selection by clicking empty list space or pressing Esc; "All" runs every rule.
+     - Right-click a rule: check/simulate/run only that rule, rename, duplicate, enable/disable,
+       move up/down, or delete.
 
 2. Example: Trash .dmg files older than 7 days in Downloads
   - locations: ~/Downloads
@@ -648,6 +743,11 @@ MANUAL_TEXT: dict[str, str] = {
   ③ 必ず最初に [シミュレーション] を実行し、ファイルがどう処理されるか安全に確認してください。
   ④ 結果に問題がなければ [実行] を押して適用します。
   ⑤ 保存 (⌘S) 時に既存の config.yaml は config.yaml.bak として自動バックアップされます。
+  ⑥ ルール一覧でクリック・⌘クリック・Shift+クリックによる複数選択ができます。
+     - 選択がある場合、[シミュレーション]/[実行] ボタンは「選択したN件を…」に変わり、
+       選択したルールのみを検査・シミュレーション・実行します（config.yaml は保存せず現在の編集内容を使用）。
+     - 選択解除: 一覧の空き領域をクリック、または Esc。選択がない場合は「すべて…」で全ルールを実行します。
+     - ルールを右クリック: このルールのみチェック/シミュレーション/実行、名前変更、複製、有効/無効、上下移動、削除。
 
 2. 代表例: ダウンロードから7日以上経過した .dmg ファイルをゴミ箱へ移動
   - locations: ~/Downloads

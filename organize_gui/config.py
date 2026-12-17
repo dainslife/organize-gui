@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import copy
 import os
 import shutil
 import subprocess
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterable
 
 import yaml
 
@@ -288,11 +289,43 @@ def normalize_rule(rule: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
-def run_organize_command(action: str, config_path: Path) -> CommandResult:
-    """Run `organize check|sim|run` against the specified config file."""
+def build_rules_config_text(data: dict[str, Any], indices: Iterable[int]) -> str:
+    """Serialize a config snapshot containing only the selected rules.
+
+    Top-level keys other than ``rules`` are preserved so engine-wide options
+    keep working. Rules stay in config order (not click order). The snapshot
+    is passed to ``organize --stdin`` and never touches config.yaml on disk.
+    """
+    rules = data.get("rules", [])
+    if not isinstance(rules, list):
+        raise ValueError("config.yaml의 'rules' 항목은 리스트여야 합니다.")
+    chosen = sorted({int(index) for index in indices if 0 <= int(index) < len(rules)})
+    if not chosen:
+        raise ValueError("No rules selected")
+    subset = {key: copy.deepcopy(value) for key, value in data.items() if key != "rules"}
+    subset["rules"] = [copy.deepcopy(rules[index]) for index in chosen]
+    return dump_yaml(subset)
+
+
+def run_organize_command(
+    action: str,
+    config_path: Path | None = None,
+    *,
+    config_text: str | None = None,
+) -> CommandResult:
+    """Run `organize check|sim|run` against a config file or stdin config.
+
+    When ``config_text`` is supplied, the snapshot is piped with ``--stdin``
+    instead of reading a file; ``config_path`` is then optional. This is how
+    selected rules are checked/simulated/run without saving the whole config.
+    """
     if action not in {"check", "sim", "run"}:
         raise ValueError(f"Unsupported organize action: {action}")
+    if config_text is None and config_path is None:
+        raise ValueError("Either config_path or config_text is required")
 
+    use_stdin = config_text is not None
+    display_cmd = ["organize", action, "--stdin" if use_stdin else str(config_path)]
     binary = find_organize_binary()
     if not binary:
         return CommandResult(
@@ -300,13 +333,14 @@ def run_organize_command(action: str, config_path: Path) -> CommandResult:
             returncode=127,
             stdout="",
             stderr=ENGINE_NOT_FOUND_MESSAGE,
-            command=["organize", action, str(config_path)],
+            command=display_cmd,
         )
 
-    cmd = [binary, action, str(config_path)]
+    cmd = [binary, action, "--stdin" if use_stdin else str(config_path)]
     try:
         proc = subprocess.run(
             cmd,
+            input=config_text if use_stdin else None,
             capture_output=True,
             text=True,
             timeout=120,
