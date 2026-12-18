@@ -396,6 +396,39 @@ class GuiReviewRegressionTest(unittest.TestCase):
         msg = self.app._schedule_message(ScheduleActionResult(True, "한국어", "uninstalled"))
         self.assertEqual(msg, tr("en", "sched_res_uninstalled"))
 
+    def test_recipes_follow_ui_language(self) -> None:
+        from organize_gui.ui.recipes import RECIPE_COUNT, recipe_rule
+
+        self.app._apply_language("en")
+        labels = [b.cget("text") for b in self.app.recipe_buttons]
+        self.assertEqual(len(labels), RECIPE_COUNT)
+        self.assertTrue(all(label.isascii() for label in labels), labels)
+        before = len(self.app.rules)
+        self.app.recipe_buttons[0].invoke()
+        self.assertEqual(len(self.app.rules), before + 1)
+        self.assertEqual(self.app.rules[-1]["name"], recipe_rule("en", 0)["name"])
+        self.assertEqual(recipe_rule("ko", 1)["actions"], recipe_rule("ja", 1)["actions"])
+
+    def test_dangerous_rule_is_marked_in_list_until_approved(self) -> None:
+        self.assertEqual(self.app.danger_hint_var.get(), "")
+        self.assertNotIn("⚠", self.app.rule_listbox.get(0))
+        self.app.rules[0]["actions"] = ["delete"]
+        self.app._refresh_rule_list()
+        self.assertIn("⚠", self.app.rule_listbox.get(0))
+        self.assertEqual(self.app.danger_hint_var.get(), tr("ko", "danger_marker_hint"))
+        from organize_gui.fatfinger import approve_rule
+
+        approve_rule(self.app.rules[0], self.app.approvals)
+        self.app._refresh_rule_list()
+        self.assertNotIn("⚠", self.app.rule_listbox.get(0))
+        self.assertIn(tr("ko", "approved_tag"), self.app.rule_listbox.get(0))
+
+    def test_command_period_stops_running_job(self) -> None:
+        self.app._cancel_event = threading.Event()
+        self.app._shortcut(self.app._stop_organize)
+        self.assertTrue(self.app._cancel_event.is_set())
+        self.app._cancel_event = None
+
 
 if __name__ == "__main__":
     unittest.main()

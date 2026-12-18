@@ -38,6 +38,7 @@ from organize_gui.fatfinger import (
 from organize_gui.markdown_view import render_markdown
 from organize_gui.theme import palette_for
 from organize_gui.harness_runtime import (
+    assess_rule_risk,
     load_harness_settings,
 )
 from organize_gui.engine import (
@@ -70,66 +71,13 @@ from organize_gui.i18n import (
     tr,
 )
 from organize_gui.ui.guard import FatFingerGuardMixin
+from organize_gui.ui.recipes import RECIPE_COUNT, recipe_label, recipe_rule
 from organize_gui.ui.llm_dialog import LlmDialogMixin
 from organize_gui.ui.schedule_dialog import ScheduleMixin
 from organize_gui.ui.settings_dialog import AppSettingsMixin
 
 #: How often the Tk thread checks for a finished background job.
 BACKGROUND_POLL_MS = 50
-
-RECIPE_TEMPLATES: list[tuple[str, dict[str, Any]]] = [
-    (
-        "7일 지난 DMG 제거",
-        {
-            "name": "다운받은 지 7일 지난 DMG 제거",
-            "enabled": True,
-            "locations": ["~/Downloads"],
-            "subfolders": False,
-            "targets": "files",
-            "filter_mode": "all",
-            "filters": [
-                {"extension": "dmg"},
-                {"lastmodified": {"days": 7, "mode": "older"}},
-            ],
-            "actions": ["trash"],
-        },
-    ),
-    (
-        "데스크톱 스크린샷 정리",
-        {
-            "name": "데스크톱 스크린샷 폴더로 이동",
-            "enabled": True,
-            "locations": ["~/Desktop"],
-            "subfolders": False,
-            "targets": "files",
-            "filter_mode": "all",
-            "filters": [
-                {"extension": ["png", "jpg"]},
-                {"name": {"startswith": "Screenshot"}},
-            ],
-            "actions": [
-                {"move": {"dest": "~/Desktop/Screenshots/", "on_conflict": "rename_new"}}
-            ],
-        },
-    ),
-    (
-        "30일 지난 압축파일 정리",
-        {
-            "name": "30일 지난 다운로드 압축파일 휴지통",
-            "enabled": True,
-            "locations": ["~/Downloads"],
-            "subfolders": False,
-            "targets": "files",
-            "filter_mode": "all",
-            "filters": [
-                {"extension": ["zip", "tar", "gz", "7z"]},
-                {"lastmodified": {"days": 30, "mode": "older"}},
-            ],
-            "actions": ["trash"],
-        },
-    ),
-]
-
 
 class OrganizeGUI(
     FatFingerGuardMixin,
@@ -394,6 +342,17 @@ class OrganizeGUI(
         self.btn_delete = ttk.Button(list_btns, text=tr(self.lang, "btn_delete"), command=self._delete_rule)
         self.btn_delete.pack(side=tk.RIGHT, padx=(2, 0))
 
+        # Legend for the ⚠ marker; empty (no height) while no rule is marked.
+        self.danger_hint_var = tk.StringVar()
+        ttk.Label(
+            left_frame,
+            textvariable=self.danger_hint_var,
+            foreground=self._palette.muted,
+            font=("SF Pro Text", 10),
+            wraplength=220,
+            justify=tk.LEFT,
+        ).pack(fill=tk.X, pady=(4, 0))
+
         # Right pane: Notebook (Form Editor / Full YAML / Manual)
         right_frame = ttk.Frame(h_pane)
         h_pane.add(right_frame, weight=3)
@@ -576,12 +535,15 @@ class OrganizeGUI(
         recipe_bar.pack(fill=tk.X, pady=(0, 8))
         self.lbl_recipes = ttk.Label(recipe_bar, text=tr(self.lang, "lbl_recipes"), style="Section.TLabel")
         self.lbl_recipes.pack(side=tk.LEFT, padx=(0, 8))
-        for label, template in RECIPE_TEMPLATES:
-            ttk.Button(
+        self.recipe_buttons: list[ttk.Button] = []
+        for index in range(RECIPE_COUNT):
+            button = ttk.Button(
                 recipe_bar,
-                text=f"+ {label}",
-                command=lambda tpl=template: self._add_recipe_rule(tpl),
-            ).pack(side=tk.LEFT, padx=(0, 6))
+                text=f"+ {recipe_label(self.lang, index)}",
+                command=lambda i=index: self._add_recipe_rule(recipe_rule(self.lang, i)),
+            )
+            button.pack(side=tk.LEFT, padx=(0, 6))
+            self.recipe_buttons.append(button)
 
         self.manual_box = scrolledtext.ScrolledText(
             self.tab_manual,
@@ -603,6 +565,17 @@ class OrganizeGUI(
     def _bind_shortcuts(self) -> None:
         self.bind("<Command-s>", lambda _e: self._save())
         self.bind("<Control-s>", lambda _e: self._save())
+        # Standard macOS menu shortcuts. Control-o/n are Tk Text editing keys,
+        # so the extra ones are bound to Command only.
+        self.bind("<Command-o>", lambda _e: self._shortcut(self._open_config_dialog))
+        self.bind("<Command-S>", lambda _e: self._shortcut(self._save_as_dialog))
+        self.bind("<Command-Shift-s>", lambda _e: self._shortcut(self._save_as_dialog))
+        self.bind("<Command-n>", lambda _e: self._shortcut(self._add_rule))
+        self.bind("<Command-period>", lambda _e: self._shortcut(self._stop_organize))
+
+    def _shortcut(self, action: Callable[[], Any]) -> str:
+        action()
+        return "break"
 
     def _update_header(self) -> None:
         mark = " *" if self.dirty else ""
@@ -660,11 +633,17 @@ class OrganizeGUI(
         # Rules may have been replaced/removed; drop stale indices first.
         self._apply_selection_state(self._selection_state())
         self.rule_listbox.delete(0, tk.END)
+        any_marked = False
         for idx, rule in enumerate(self.rules):
             enabled = rule.get("enabled", True) is not False
             prefix = "[ON]  " if enabled else "[OFF] "
             if is_approved(rule, self.approvals):
                 prefix += tr(self.lang, "approved_tag") + " "
+            elif assess_rule_risk(rule, home=Path.home()).catastrophic:
+                # Visible before the user runs/saves: this rule will trigger
+                # the 3-step fat-finger warning.
+                prefix += "⚠ "
+                any_marked = True
             name = str(rule.get("name") or f"Rule #{idx + 1}")
             self.rule_listbox.insert(tk.END, prefix + name)
             if not enabled:
@@ -675,6 +654,7 @@ class OrganizeGUI(
             self.rule_listbox.itemconfig(0, foreground=self._palette.disabled)
 
         self.rule_count_var.set(tr(self.lang, "rules_count", n=len(self.rules)))
+        self.danger_hint_var.set(tr(self.lang, "danger_marker_hint") if any_marked else "")
         self._render_rule_selection()
         self._refresh_list_buttons()
         self._refresh_action_labels()
@@ -1704,6 +1684,8 @@ class OrganizeGUI(
         self.notebook.tab(1, text=tr(self.lang, "tab_raw"))
         self.notebook.tab(2, text=tr(self.lang, "tab_manual"))
         self.lbl_recipes.configure(text=tr(self.lang, "lbl_recipes"))
+        for index, button in enumerate(self.recipe_buttons):
+            button.configure(text=f"+ {recipe_label(self.lang, index)}")
         self._refresh_rule_list()
 
         self._render_manual()
