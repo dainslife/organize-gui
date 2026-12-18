@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import os
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import MagicMock, patch
+from unittest.mock import ANY, MagicMock, patch
 
 import yaml
 
@@ -22,6 +23,7 @@ except ImportError:  # pragma: no cover
 from organize_gui.config import CommandResult
 from organize_gui.engine import EngineResolution
 from organize_gui.i18n import tr
+from organize_gui.ui import schedule_dialog
 from organize_gui.scheduler_launchd import LaunchdSchedule, ScheduleActionResult
 
 
@@ -217,7 +219,8 @@ class FatFingerGuardGuiTest(unittest.TestCase):
             self.app._run_organize("run")
             self.assertTrue(self._pump_until(lambda: not self.app._running_cmd))
         self._assert_three_step_calls(ask_ok)
-        fake.assert_called_once_with("run", self.cfg)
+        fake.assert_called_once_with("run", self.cfg, cancel=ANY)
+        self.assertIsInstance(fake.call_args.kwargs["cancel"], threading.Event)
         self.assertIn(tr("ko", "danger_title").split(" — ")[0], ask_ok.call_args_list[0].args[0])
 
     def test_selected_run_of_dangerous_rule_uses_three_warnings_and_snapshot(self) -> None:
@@ -405,10 +408,10 @@ class FatFingerGuardGuiTest(unittest.TestCase):
             return None
 
         with (
-            patch.object(self.gui, "load_launchd_schedule", return_value=LaunchdSchedule()),
-            patch.object(self.gui, "is_launchd_loaded", return_value=False),
+            patch.object(schedule_dialog, "load_launchd_schedule", return_value=LaunchdSchedule()),
+            patch.object(schedule_dialog, "is_launchd_loaded", return_value=False),
             patch.object(
-                self.gui,
+                schedule_dialog,
                 "install_launchd_schedule",
                 return_value=ScheduleActionResult(ok=True, message="registered"),
             ) as install,
@@ -493,10 +496,10 @@ class FatFingerGuardGuiTest(unittest.TestCase):
             return None
 
         with (
-            patch.object(self.gui, "load_launchd_schedule", return_value=LaunchdSchedule()),
-            patch.object(self.gui, "is_launchd_loaded", return_value=False),
+            patch.object(schedule_dialog, "load_launchd_schedule", return_value=LaunchdSchedule()),
+            patch.object(schedule_dialog, "is_launchd_loaded", return_value=False),
             patch.object(
-                self.gui,
+                schedule_dialog,
                 "install_launchd_schedule",
                 return_value=ScheduleActionResult(ok=True, message="registered"),
             ) as install,

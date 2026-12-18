@@ -32,29 +32,18 @@ from organize_gui.config import (
 )
 from organize_gui.fsutil import contract_home
 from organize_gui.fatfinger import (
-    approve_rule,
     is_approved,
     load_approvals,
-    save_approvals,
 )
 from organize_gui.markdown_view import render_markdown
 from organize_gui.theme import palette_for
 from organize_gui.harness_runtime import (
-    HarnessError,
-    HarnessSettings,
     assess_rule_risk,
-    create_custom_harness_file,
-    load_harness,
     load_harness_settings,
-    save_harness_settings,
 )
 from organize_gui.engine import (
-    EngineInfo,
-    EngineSource,
-    inspect_engine,
-    load_custom_engine_path,
+    pin_active_engine,
     resolve_engine,
-    save_custom_engine_path,
 )
 from organize_gui.rule_selection import (
     RuleSelection,
@@ -70,93 +59,38 @@ from organize_gui.rule_selection import (
     selection_after_duplicate,
 )
 from organize_gui.nl_parser import (
-    DEFAULT_MODELS,
-    LLMSettings,
-    PROVIDER_CATALOG,
     generate_with_llm,
     load_llm_settings,
     parse_local_nl,
-    save_llm_settings,
 )
 from organize_gui.i18n import (
-    DONATE_URL,
-    REPO_URL,
-    SUPPORTED_LANGUAGES,
     UPSTREAM_URL,
     get_manual,
     load_language,
     save_language,
     tr,
-    weekday_names,
 )
-from organize_gui.scheduler_launchd import (
-    LaunchdSchedule,
-    extract_rule_locations,
-    install_launchd_schedule,
-    is_launchd_loaded,
-    load_launchd_schedule,
-    read_schedule_logs,
-    uninstall_launchd_schedule,
-)
+from organize_gui.ui.guard import FatFingerGuardMixin
+from organize_gui.ui.recipes import RECIPE_COUNT, recipe_label, recipe_rule
+from organize_gui.ui.llm_dialog import LlmDialogMixin
+from organize_gui.ui.schedule_dialog import ScheduleMixin
+from organize_gui.ui.settings_dialog import AppSettingsMixin
 
 #: How often the Tk thread checks for a finished background job.
 BACKGROUND_POLL_MS = 50
 
-RECIPE_TEMPLATES: list[tuple[str, dict[str, Any]]] = [
-    (
-        "7일 지난 DMG 제거",
-        {
-            "name": "다운받은 지 7일 지난 DMG 제거",
-            "enabled": True,
-            "locations": ["~/Downloads"],
-            "subfolders": False,
-            "targets": "files",
-            "filter_mode": "all",
-            "filters": [
-                {"extension": "dmg"},
-                {"lastmodified": {"days": 7, "mode": "older"}},
-            ],
-            "actions": ["trash"],
-        },
-    ),
-    (
-        "데스크톱 스크린샷 정리",
-        {
-            "name": "데스크톱 스크린샷 폴더로 이동",
-            "enabled": True,
-            "locations": ["~/Desktop"],
-            "subfolders": False,
-            "targets": "files",
-            "filter_mode": "all",
-            "filters": [
-                {"extension": ["png", "jpg"]},
-                {"name": {"startswith": "Screenshot"}},
-            ],
-            "actions": [
-                {"move": {"dest": "~/Desktop/Screenshots/", "on_conflict": "rename_new"}}
-            ],
-        },
-    ),
-    (
-        "30일 지난 압축파일 정리",
-        {
-            "name": "30일 지난 다운로드 압축파일 휴지통",
-            "enabled": True,
-            "locations": ["~/Downloads"],
-            "subfolders": False,
-            "targets": "files",
-            "filter_mode": "all",
-            "filters": [
-                {"extension": ["zip", "tar", "gz", "7z"]},
-                {"lastmodified": {"days": 30, "mode": "older"}},
-            ],
-            "actions": ["trash"],
-        },
-    ),
-]
+class OrganizeGUI(
+    FatFingerGuardMixin,
+    LlmDialogMixin,
+    AppSettingsMixin,
+    ScheduleMixin,
+    tk.Tk,
+):
+    """Main window: rule list, editor tabs, console and the top toolbar.
 
+    Dialogs and the fat-finger guard live in :mod:`organize_gui.ui` mixins.
+    """
 
-class OrganizeGUI(tk.Tk):
     def __init__(self, config_path: Path) -> None:
         super().__init__()
         self.title("Organize GUI")
@@ -190,6 +124,9 @@ class OrganizeGUI(tk.Tk):
         # shares the same binary. Invalid custom paths fall back gracefully.
         self.engine_resolution = resolve_engine()
         self.engine = self.engine_resolution.engine
+        pin_active_engine(self.engine)
+        #: Set by the Stop button while organize sim/run is in flight.
+        self._cancel_event: threading.Event | None = None
 
         self._setup_style()
         self._build_ui()
@@ -265,6 +202,10 @@ class OrganizeGUI(tk.Tk):
             top_actions, text=tr(self.lang, "btn_run"), command=lambda: self._run_organize("run")
         )
         self.btn_run.pack(side=tk.LEFT, padx=4)
+        self.btn_stop = ttk.Button(
+            top_actions, text=tr(self.lang, "btn_stop"), command=self._stop_organize, state=tk.DISABLED
+        )
+        self.btn_stop.pack(side=tk.LEFT, padx=4)
         self.var_sched_btn = tk.StringVar()
         self._refresh_schedule_button()
         ttk.Button(
@@ -400,6 +341,17 @@ class OrganizeGUI(tk.Tk):
         self.btn_duplicate.pack(side=tk.LEFT, padx=2)
         self.btn_delete = ttk.Button(list_btns, text=tr(self.lang, "btn_delete"), command=self._delete_rule)
         self.btn_delete.pack(side=tk.RIGHT, padx=(2, 0))
+
+        # Legend for the ⚠ marker; empty (no height) while no rule is marked.
+        self.danger_hint_var = tk.StringVar()
+        ttk.Label(
+            left_frame,
+            textvariable=self.danger_hint_var,
+            foreground=self._palette.muted,
+            font=("SF Pro Text", 10),
+            wraplength=220,
+            justify=tk.LEFT,
+        ).pack(fill=tk.X, pady=(4, 0))
 
         # Right pane: Notebook (Form Editor / Full YAML / Manual)
         right_frame = ttk.Frame(h_pane)
@@ -583,12 +535,15 @@ class OrganizeGUI(tk.Tk):
         recipe_bar.pack(fill=tk.X, pady=(0, 8))
         self.lbl_recipes = ttk.Label(recipe_bar, text=tr(self.lang, "lbl_recipes"), style="Section.TLabel")
         self.lbl_recipes.pack(side=tk.LEFT, padx=(0, 8))
-        for label, template in RECIPE_TEMPLATES:
-            ttk.Button(
+        self.recipe_buttons: list[ttk.Button] = []
+        for index in range(RECIPE_COUNT):
+            button = ttk.Button(
                 recipe_bar,
-                text=f"+ {label}",
-                command=lambda tpl=template: self._add_recipe_rule(tpl),
-            ).pack(side=tk.LEFT, padx=(0, 6))
+                text=f"+ {recipe_label(self.lang, index)}",
+                command=lambda i=index: self._add_recipe_rule(recipe_rule(self.lang, i)),
+            )
+            button.pack(side=tk.LEFT, padx=(0, 6))
+            self.recipe_buttons.append(button)
 
         self.manual_box = scrolledtext.ScrolledText(
             self.tab_manual,
@@ -610,6 +565,17 @@ class OrganizeGUI(tk.Tk):
     def _bind_shortcuts(self) -> None:
         self.bind("<Command-s>", lambda _e: self._save())
         self.bind("<Control-s>", lambda _e: self._save())
+        # Standard macOS menu shortcuts. Control-o/n are Tk Text editing keys,
+        # so the extra ones are bound to Command only.
+        self.bind("<Command-o>", lambda _e: self._shortcut(self._open_config_dialog))
+        self.bind("<Command-S>", lambda _e: self._shortcut(self._save_as_dialog))
+        self.bind("<Command-Shift-s>", lambda _e: self._shortcut(self._save_as_dialog))
+        self.bind("<Command-n>", lambda _e: self._shortcut(self._add_rule))
+        self.bind("<Command-period>", lambda _e: self._shortcut(self._stop_organize))
+
+    def _shortcut(self, action: Callable[[], Any]) -> str:
+        action()
+        return "break"
 
     def _update_header(self) -> None:
         mark = " *" if self.dirty else ""
@@ -667,11 +633,17 @@ class OrganizeGUI(tk.Tk):
         # Rules may have been replaced/removed; drop stale indices first.
         self._apply_selection_state(self._selection_state())
         self.rule_listbox.delete(0, tk.END)
+        any_marked = False
         for idx, rule in enumerate(self.rules):
             enabled = rule.get("enabled", True) is not False
             prefix = "[ON]  " if enabled else "[OFF] "
             if is_approved(rule, self.approvals):
                 prefix += tr(self.lang, "approved_tag") + " "
+            elif assess_rule_risk(rule, home=Path.home()).catastrophic:
+                # Visible before the user runs/saves: this rule will trigger
+                # the 3-step fat-finger warning.
+                prefix += "⚠ "
+                any_marked = True
             name = str(rule.get("name") or f"Rule #{idx + 1}")
             self.rule_listbox.insert(tk.END, prefix + name)
             if not enabled:
@@ -682,6 +654,7 @@ class OrganizeGUI(tk.Tk):
             self.rule_listbox.itemconfig(0, foreground=self._palette.disabled)
 
         self.rule_count_var.set(tr(self.lang, "rules_count", n=len(self.rules)))
+        self.danger_hint_var.set(tr(self.lang, "danger_marker_hint") if any_marked else "")
         self._render_rule_selection()
         self._refresh_list_buttons()
         self._refresh_action_labels()
@@ -1055,155 +1028,6 @@ class OrganizeGUI(tk.Tk):
 
     # --- fat-finger guard: 3-step warning for irreversible / ruinous rules ---
 
-    def _catastrophic_rules(
-        self, rules: list[Any], *, enabled_only: bool = False
-    ) -> list[tuple[dict[str, Any], Any]]:
-        out: list[tuple[dict[str, Any], Any]] = []
-        for rule in rules:
-            if not isinstance(rule, dict):
-                continue
-            if enabled_only and rule.get("enabled", True) is False:
-                continue
-            assessment = assess_rule_risk(rule, home=Path.home())
-            if assessment.catastrophic:
-                out.append((rule, assessment))
-        return out
-
-    def _unapproved_dangerous_rules(
-        self, rules: list[Any], *, enabled_only: bool = False
-    ) -> list[tuple[dict[str, Any], Any]]:
-        return [
-            (rule, assessment)
-            for rule, assessment in self._catastrophic_rules(rules, enabled_only=enabled_only)
-            if not is_approved(rule, self.approvals)
-        ]
-
-    def _approve_rules(self, dangerous: list[tuple[dict[str, Any], Any]]) -> bool:
-        """Mark rules approved after a confirmed execution and show the tag."""
-        changed = False
-        for rule, _assessment in dangerous:
-            if approve_rule(rule, self.approvals):
-                changed = True
-        if changed:
-            try:
-                save_approvals(self._approvals_path, self.approvals)
-            except Exception:  # noqa: BLE001 — approval still applies this session
-                pass
-            self._refresh_rule_list()
-        return changed
-
-    def _confirm_three_warnings(
-        self, details: str, context_key: str, *, extra_note: str = ""
-    ) -> bool:
-        """Show three consecutive No-default confirmations; any cancel aborts."""
-        if extra_note:
-            details = (details + "\n\n" + extra_note).strip()
-        title = tr(self.lang, "danger_title")
-        context = tr(self.lang, context_key)
-        for step in (1, 2, 3):
-            body = tr(self.lang, "danger_body", context=context, step=step, details=details)
-            if not messagebox.askyesno(
-                title,
-                body,
-                icon=messagebox.WARNING,
-                default=messagebox.NO,
-            ):
-                return False
-        return True
-
-    def _confirm_catastrophic_rules(
-        self,
-        dangerous: list[tuple[dict[str, Any], Any]],
-        context_key: str,
-        *,
-        extra_note: str = "",
-    ) -> bool:
-        if not dangerous:
-            return True
-        lines: list[str] = []
-        for rule, assessment in dangerous:
-            name = str(rule.get("name") or "Rule")
-            lines.append(f"• {name}")
-            if assessment.permanent_loss:
-                lines.append(tr(self.lang, "danger_permanent_heading"))
-                for code in assessment.permanent_loss:
-                    lines.append("  - " + tr(self.lang, f"danger_reason_{code}"))
-            if assessment.other_catastrophic:
-                lines.append(tr(self.lang, "danger_other_heading"))
-                for code in assessment.other_catastrophic:
-                    lines.append("  - " + tr(self.lang, f"danger_reason_{code}"))
-            lines.append("")
-        return self._confirm_three_warnings(
-            "\n".join(lines).rstrip(), context_key, extra_note=extra_note
-        )
-
-    def _confirm_custom_harness(self, path: str) -> bool:
-        """3-step fat-finger warning before executing a user-authored harness."""
-        details = (
-            f"• {tr(self.lang, 'harness_custom_radio')}: {path or '-'}\n"
-            + tr(self.lang, "danger_reason_custom_harness")
-        )
-        return self._confirm_three_warnings(details, "danger_context_custom")
-
-    def _guard_created_rules(self, rules: list[Any]) -> bool:
-        """Warn on every creation of a dangerous, not-yet-approved rule."""
-        dangerous = self._unapproved_dangerous_rules(rules)
-        if not dangerous:
-            return True
-        return self._confirm_catastrophic_rules(dangerous, "danger_context_create")
-
-    def _confirm_for_run(
-        self, rules: list[Any], *, extra_note: str = ""
-    ) -> tuple[bool, bool]:
-        """Warn for unapproved dangerous rules and approve them on confirmation.
-
-        Returns (allowed, had_danger). An already-approved dangerous rule has
-        no fat-finger guard, so ``had_danger`` is False and the normal single
-        run confirmation still applies.
-        """
-        dangerous = self._unapproved_dangerous_rules(rules, enabled_only=True)
-        if not dangerous:
-            return True, False
-        allowed = self._confirm_catastrophic_rules(
-            dangerous, "danger_context_run", extra_note=extra_note
-        )
-        if allowed:
-            # The user confirmed a real execution: attach "[허가 됨]" so future
-            # fat-finger checks skip this exact rule content.
-            self._approve_rules(dangerous)
-        return allowed, True
-
-    def _simulation_hazard_rules(self, rules: list[Any]) -> list[tuple[dict[str, Any], Any]]:
-        """Unapproved rules that can execute code or have side effects in simulate mode."""
-        hazards: list[tuple[dict[str, Any], Any]] = []
-        for rule in rules:
-            if not isinstance(rule, dict) or rule.get("enabled", True) is False:
-                continue
-            if is_approved(rule, self.approvals):
-                continue
-            assessment = assess_rule_risk(rule, home=Path.home())
-            if "python_filter" in assessment.permanent_loss:
-                hazards.append((rule, assessment))
-                continue
-            for action in rule.get("actions") or []:
-                if not isinstance(action, dict) or len(action) != 1:
-                    continue
-                name, value = next(iter(action.items()))
-                if (
-                    name in {"shell", "python"}
-                    and isinstance(value, dict)
-                    and bool(value.get("run_in_simulation"))
-                ):
-                    hazards.append((rule, assessment))
-                    break
-        return hazards
-
-    def _confirm_for_schedule(self, rules: list[Any]) -> bool:
-        dangerous = self._unapproved_dangerous_rules(rules, enabled_only=True)
-        if not dangerous:
-            return True
-        return self._confirm_catastrophic_rules(dangerous, "danger_context_schedule")
-
     def _apply_raw_yaml(self, *, confirm: bool = True) -> bool:
         try:
             parsed = yaml.safe_load(self.txt_raw.get("1.0", tk.END))
@@ -1437,8 +1261,13 @@ class OrganizeGUI(tk.Tk):
         )
         if not chosen:
             return
+        previous = self.config_path
         self.config_path = Path(chosen)
-        self._save()
+        if not self._save():
+            # Cancelled (fat-finger guard) or failed: keep working on the old
+            # file so Run/Save/schedule never target a file that was not written.
+            self.config_path = previous
+        self._update_header()
 
     def _save(self) -> bool:
         current_tab = self.notebook.index(self.notebook.select())
@@ -1455,7 +1284,7 @@ class OrganizeGUI(tk.Tk):
         # are exempt; running a rule is what grants that approval.
         dangerous = self._unapproved_dangerous_rules(self.data.get("rules", []))
         if dangerous and not self._confirm_catastrophic_rules(
-            dangerous, "danger_context_create"
+            dangerous, "danger_context_create", extra_note=self._schedule_note(dangerous)
         ):
             self._write_console(
                 tr(self.lang, "danger_cancelled"), title=tr(self.lang, "danger_title")
@@ -1474,6 +1303,34 @@ class OrganizeGUI(tk.Tk):
             messagebox.showerror(tr(self.lang, "err_save_title"), str(exc))
             return False
 
+    def _raw_tab_has_edits(self) -> bool:
+        """True when the Full YAML tab holds text that differs from the state."""
+        if self.notebook.index(self.notebook.select()) != 1:
+            return False
+        try:
+            parsed = yaml.safe_load(self.txt_raw.get("1.0", tk.END))
+        except yaml.YAMLError:
+            return True
+        return parsed != self.data
+
+    def _commit_editor(self) -> bool:
+        """Push what is on screen (form or raw YAML) into ``self.data``.
+
+        Form fields normally sync on FocusOut, but clicking a toolbar button
+        or closing the window does not move focus, so every entry point that
+        reads ``self.data``/``self.dirty`` must call this first.
+        Creation warnings stay with save, so raw YAML is applied unconfirmed
+        here exactly as ``_save`` does.
+        """
+        current_tab = self.notebook.index(self.notebook.select())
+        if current_tab == 1:
+            if not self._raw_tab_has_edits():
+                return True
+            return self._apply_raw_yaml(confirm=False)
+        if current_tab == 0:
+            return self._sync_form_to_state()
+        return True
+
     def _run_scope_label(self, indices: list[int]) -> str:
         if len(indices) == 1:
             return tr(self.lang, "cmd_scope_rule", name=self._rule_display_name(indices[0]))
@@ -1486,6 +1343,10 @@ class OrganizeGUI(tk.Tk):
         # with no selection they keep the original whole-config behavior.
         if action in ("sim", "run") and self.selected_indices:
             self._run_organize_rules(action, list(self.selected_indices))
+            return
+        # Unsynced form edits would otherwise be ignored and the stale file on
+        # disk checked/run instead of what the user is looking at.
+        if not self._commit_editor():
             return
         if self.dirty:
             if not self._save():
@@ -1511,8 +1372,7 @@ class OrganizeGUI(tk.Tk):
                 )
                 return
 
-        self._running_cmd = True
-        self._set_cmd_buttons_state(tk.DISABLED)
+        self._begin_organize_job()
         self._write_console(tr(self.lang, "cmd_running"), title=tr(self.lang, "cmd_running_title", action=action))
 
         def on_done(result: CommandResult | None, error: BaseException | None) -> None:
@@ -1522,7 +1382,10 @@ class OrganizeGUI(tk.Tk):
                 )
             self._on_organize_done(action, result)
 
-        self._run_in_background(partial(run_organize_command, action, self.config_path), on_done)
+        self._run_in_background(
+            partial(run_organize_command, action, self.config_path, cancel=self._cancel_event),
+            on_done,
+        )
 
     def _run_organize_rules(self, action: str, indices: list[int]) -> None:
         """Check/simulate/run only ``indices`` via a stdin config snapshot.
@@ -1587,8 +1450,7 @@ class OrganizeGUI(tk.Tk):
             messagebox.showerror(tr(self.lang, "err_generic_title"), str(exc))
             return
 
-        self._running_cmd = True
-        self._set_cmd_buttons_state(tk.DISABLED)
+        self._begin_organize_job()
         self._write_console(
             tr(self.lang, "cmd_running"),
             title=f"{tr(self.lang, 'cmd_running_title', action=action)} · {scope}",
@@ -1606,7 +1468,8 @@ class OrganizeGUI(tk.Tk):
             self._on_organize_done(action, result, scope=scope)
 
         self._run_in_background(
-            partial(run_organize_command, action, config_text=payload), on_done
+            partial(run_organize_command, action, config_text=payload, cancel=self._cancel_event),
+            on_done,
         )
 
     def _run_in_background(
@@ -1638,16 +1501,52 @@ class OrganizeGUI(tk.Tk):
                 return
             on_done(value, error)
 
-        threading.Thread(target=worker, daemon=True).start()
+        self._job_thread = threading.Thread(target=worker, daemon=True)
+        self._job_thread.start()
         self.after(BACKGROUND_POLL_MS, poll)
+
+    def _begin_organize_job(self) -> None:
+        self._running_cmd = True
+        self._cancel_event = threading.Event()
+        self._set_cmd_buttons_state(tk.DISABLED)
+        self.btn_stop.configure(state=tk.NORMAL)
+
+    def _stop_organize(self) -> None:
+        """Stop the running organize sim/run (the process is terminated)."""
+        if self._cancel_event is None or self._cancel_event.is_set():
+            return
+        self._cancel_event.set()
+        self.btn_stop.configure(state=tk.DISABLED)
+        self._write_console(tr(self.lang, "cmd_stopping"))
+
+    def _command_output(self, result: Any) -> str:
+        """Console text for a result, with backend error codes translated."""
+        code = getattr(result, "error_code", None)
+        if code == "engine_not_found":
+            return tr(self.lang, "cmd_err_engine_not_found")
+        output = result.combined_output
+        if code in {"timeout", "cancelled"}:
+            # The backend's Korean timeout line is replaced by the translation.
+            lines = [line for line in output.splitlines() if "초과해 중단" not in line]
+            body = "\n".join(lines).strip()
+            note = tr(self.lang, f"cmd_err_{code}")
+            return f"{body}\n\n{note}" if body and body != "(출력 없음)" else note
+        return output
 
     def _on_organize_done(self, action: str, result: Any, scope: str | None = None) -> None:
         self._running_cmd = False
+        self._cancel_event = None
         self._set_cmd_buttons_state(tk.NORMAL)
+        self.btn_stop.configure(state=tk.DISABLED)
         self._refresh_action_labels()
-        status = tr(self.lang, "status_ok") if result.ok else tr(self.lang, "status_err", code=result.returncode)
+        if getattr(result, "error_code", None) == "cancelled":
+            status = tr(self.lang, "status_cancelled")
+        elif result.ok:
+            status = tr(self.lang, "status_ok")
+        else:
+            status = tr(self.lang, "status_err", code=result.returncode)
         suffix = f" · {scope}" if scope else ""
-        self._write_console(result.combined_output, title=f"organize {action}{suffix} — {status}")
+        self._write_console(self._command_output(result), title=f"organize {action}{suffix} — {status}")
 
     def _set_cmd_buttons_state(self, state: str) -> None:
         for btn in (self.btn_save, self.btn_check, self.btn_sim, self.btn_run):
@@ -1690,6 +1589,7 @@ class OrganizeGUI(tk.Tk):
         use_llm = self.var_nl_mode.get().startswith("LLM")
         self._running_cmd = True
         self.btn_nl_go.configure(state=tk.DISABLED)
+        self._set_cmd_buttons_state(tk.DISABLED)
         # Both paths run off the UI thread: the local parser cross-checks with
         # an `organize check` subprocess and the LLM path does network I/O.
         if use_llm:
@@ -1710,6 +1610,7 @@ class OrganizeGUI(tk.Tk):
     def _on_nl_done(self, result: Any, error: Exception | None, error_title: str | None = None) -> None:
         self._running_cmd = False
         self.btn_nl_go.configure(state=tk.NORMAL)
+        self._set_cmd_buttons_state(tk.NORMAL)
         if error is not None:
             error_title = error_title or tr(self.lang, "err_llm_title")
             self._write_console(str(error), title=error_title)
@@ -1737,335 +1638,6 @@ class OrganizeGUI(tk.Tk):
         lines.append("\n" + tr(self.lang, "nl_check_first"))
         self._write_console("\n".join(lines), title=tr(self.lang, "nl_done_title"))
 
-    def _update_llm_button_label(self) -> None:
-        model = self.llm_settings.resolved_model()
-        short_model = model if len(model) <= 22 else model[:19] + "..."
-        self.var_llm_btn.set(f"LLM: {self.llm_settings.provider}/{short_model}")
-
-    def _open_llm_settings_dialog(self) -> None:
-        dlg = tk.Toplevel(self)
-        dlg.title(tr(self.lang, "llm_title"))
-        dlg.geometry("560x570")
-        dlg.resizable(False, False)
-        dlg.transient(self)
-        dlg.grab_set()
-
-        frm = ttk.Frame(dlg, padding=14)
-        frm.pack(fill=tk.BOTH, expand=True)
-        frm.columnconfigure(1, weight=1)
-
-        provider_keys = list(PROVIDER_CATALOG.keys())
-        provider_labels = [f"{PROVIDER_CATALOG[k]['label']} ({k})" for k in provider_keys]
-        label_to_key = dict(zip(provider_labels, provider_keys))
-        key_to_label = dict(zip(provider_keys, provider_labels))
-
-        cur_prov = self.llm_settings.provider if self.llm_settings.provider in PROVIDER_CATALOG else "gemini"
-        var_prov_label = tk.StringVar(value=key_to_label[cur_prov])
-        var_model = tk.StringVar(value=self.llm_settings.resolved_model())
-        var_key = tk.StringVar(value=self.llm_settings.api_key)
-        var_base = tk.StringVar(value=self.llm_settings.resolved_base_url())
-        var_show_key = tk.BooleanVar(value=False)
-        var_hint = tk.StringVar()
-        harness_settings = load_harness_settings()
-        var_harness_mode = tk.StringVar(value=harness_settings.mode)
-        var_harness_path = tk.StringVar(value=harness_settings.custom_path)
-
-        ttk.Label(frm, text=tr(self.lang, "llm_provider")).grid(row=0, column=0, sticky=tk.W, pady=5, padx=(0, 8))
-        cb_prov = ttk.Combobox(
-            frm,
-            textvariable=var_prov_label,
-            values=provider_labels,
-            state="readonly",
-        )
-        cb_prov.grid(row=0, column=1, sticky=tk.EW, pady=5)
-
-        ttk.Label(frm, text=tr(self.lang, "llm_model")).grid(row=1, column=0, sticky=tk.W, pady=5, padx=(0, 8))
-        cb_model = ttk.Combobox(
-            frm,
-            textvariable=var_model,
-            values=PROVIDER_CATALOG[cur_prov]["models"],
-            state="normal",
-        )
-        cb_model.grid(row=1, column=1, sticky=tk.EW, pady=5)
-
-        ttk.Label(frm, text=tr(self.lang, "llm_endpoint")).grid(row=2, column=0, sticky=tk.W, pady=5, padx=(0, 8))
-        ttk.Entry(frm, textvariable=var_base).grid(row=2, column=1, sticky=tk.EW, pady=5)
-
-        ttk.Label(frm, text=tr(self.lang, "llm_api_key")).grid(row=3, column=0, sticky=tk.W, pady=5, padx=(0, 8))
-        key_row = ttk.Frame(frm)
-        key_row.grid(row=3, column=1, sticky=tk.EW, pady=5)
-        ent_key = ttk.Entry(key_row, textvariable=var_key, show="*")
-        ent_key.pack(side=tk.LEFT, fill=tk.X, expand=True)
-
-        def toggle_key_visibility() -> None:
-            ent_key.configure(show="" if var_show_key.get() else "*")
-
-        ttk.Checkbutton(key_row, text=tr(self.lang, "llm_show"), variable=var_show_key, command=toggle_key_visibility).pack(
-            side=tk.LEFT, padx=(6, 0)
-        )
-
-        def refresh_hint(prov_key: str) -> None:
-            meta = PROVIDER_CATALOG[prov_key]
-            env_name = meta["env_var"]
-            if not meta["requires_key"]:
-                key_note = tr(self.lang, "llm_hint_nokey")
-            else:
-                key_note = tr(self.lang, "llm_hint_env", env=env_name)
-            var_hint.set(
-                f"~/.config/organize-gui/settings.json (chmod 600)\n"
-                f"{key_note}\n"
-                f"Default: {meta['default_base_url']}"
-            )
-
-        def on_prov_change(_e: Any = None) -> None:
-            prov_key = label_to_key[var_prov_label.get()]
-            meta = PROVIDER_CATALOG[prov_key]
-            cb_model.configure(values=meta["models"])
-            var_model.set(meta["models"][0])
-            var_base.set(meta["default_base_url"])
-            refresh_hint(prov_key)
-
-        cb_prov.bind("<<ComboboxSelected>>", on_prov_change)
-        refresh_hint(cur_prov)
-
-        ttk.Label(
-            frm,
-            textvariable=var_hint,
-            foreground=self._palette.muted,
-            font=("SF Pro Text", 10),
-        ).grid(row=4, column=0, columnspan=2, sticky=tk.W, pady=(8, 8))
-
-        # --- external harness dependency / optional user-authored harness ---
-        harness_frame = ttk.LabelFrame(frm, text=tr(self.lang, "harness_section"), padding=8)
-        harness_frame.grid(row=5, column=0, columnspan=2, sticky=tk.EW, pady=(0, 10))
-        harness_frame.columnconfigure(1, weight=1)
-
-        # Built-in (creator-provided) harness: loaded from the separate,
-        # SHA-256-verified organize-harness dependency (never the custom file).
-        ttk.Radiobutton(
-            harness_frame,
-            text=tr(self.lang, "harness_builtin_radio"),
-            value="builtin",
-            variable=var_harness_mode,
-        ).grid(row=0, column=0, columnspan=4, sticky=tk.W, pady=2)
-        ttk.Label(
-            harness_frame,
-            text=tr(self.lang, "harness_note_builtin"),
-            foreground=self._palette.muted,
-            font=("SF Pro Text", 10),
-            wraplength=490,
-            justify=tk.LEFT,
-        ).grid(row=1, column=0, columnspan=4, sticky=tk.W, padx=(20, 0), pady=(0, 4))
-
-        # Custom (user-authored) harness: when built-in is selected this whole
-        # area is disabled with strikethrough gray text.
-        ttk.Radiobutton(
-            harness_frame,
-            text=tr(self.lang, "harness_custom_radio"),
-            value="custom",
-            variable=var_harness_mode,
-        ).grid(row=2, column=0, columnspan=4, sticky=tk.W, pady=(2, 2))
-
-        lbl_harness_path = ttk.Label(harness_frame, text=tr(self.lang, "harness_path_label"))
-        lbl_harness_path.grid(row=3, column=0, sticky=tk.W, pady=(4, 2), padx=(20, 6))
-        ent_harness_path = ttk.Entry(harness_frame, textvariable=var_harness_path)
-        ent_harness_path.grid(row=3, column=1, sticky=tk.EW, pady=(4, 2))
-        btn_browse = tk.Button(
-            harness_frame,
-            text=tr(self.lang, "harness_browse"),
-            command=lambda: browse_harness(),
-            font=("SF Pro Text", 11),
-            padx=8,
-            pady=1,
-            highlightthickness=0,
-            bd=1,
-        )
-        btn_browse.grid(row=3, column=2, sticky=tk.W, padx=(6, 0), pady=(4, 2))
-        btn_create = tk.Button(
-            harness_frame,
-            text=tr(self.lang, "harness_create"),
-            command=lambda: create_harness(),
-            font=("SF Pro Text", 11),
-            padx=8,
-            pady=1,
-            highlightthickness=0,
-            bd=1,
-        )
-        btn_create.grid(row=3, column=3, sticky=tk.W, padx=(4, 0), pady=(4, 2))
-
-        lbl_custom_note = ttk.Label(
-            harness_frame,
-            text=tr(self.lang, "harness_note_custom"),
-            foreground=self._palette.muted,
-            font=("SF Pro Text", 10),
-            wraplength=490,
-            justify=tk.LEFT,
-        )
-        lbl_custom_note.grid(row=4, column=0, columnspan=4, sticky=tk.W, padx=(20, 0), pady=(2, 1))
-        var_harness_status = tk.StringVar()
-        ttk.Label(
-            harness_frame,
-            textvariable=var_harness_status,
-            foreground=self._palette.subtle,
-            font=("SF Pro Text", 10),
-            wraplength=490,
-            justify=tk.LEFT,
-        ).grid(row=5, column=0, columnspan=4, sticky=tk.W, padx=(20, 0), pady=(2, 0))
-
-        def apply_harness_mode_style(mode: str) -> None:
-            custom_enabled = mode == "custom"
-            state = tk.NORMAL if custom_enabled else tk.DISABLED
-            normal = ("SF Pro Text", 11)
-            struck = ("SF Pro Text", 11, "overstrike")
-            normal_fg, muted_fg = self._palette.field, self._palette.disabled
-
-            def ttk_state(widget: Any) -> None:
-                widget.configure(state="normal" if custom_enabled else "disabled")
-
-            ttk_state(ent_harness_path)
-            ent_harness_path.configure(
-                font=normal if custom_enabled else struck,
-                foreground=normal_fg if custom_enabled else muted_fg,
-            )
-            lbl_harness_path.configure(
-                font=normal if custom_enabled else struck,
-                foreground=normal_fg if custom_enabled else muted_fg,
-            )
-            lbl_custom_note.configure(
-                font=("SF Pro Text", 10) if custom_enabled else ("SF Pro Text", 10, "overstrike"),
-                foreground=self._palette.muted if custom_enabled else muted_fg,
-            )
-            for button in (btn_browse, btn_create):
-                button.configure(
-                    state=state,
-                    font=normal if custom_enabled else struck,
-                    fg=normal_fg if custom_enabled else muted_fg,
-                    disabledforeground=muted_fg,
-                    activeforeground=normal_fg,
-                )
-
-        def refresh_harness_status(_event: Any = None) -> None:
-            mode = var_harness_mode.get().strip() or "builtin"
-            apply_harness_mode_style(mode)
-            if mode == "builtin":
-                try:
-                    active = load_harness(HarnessSettings(mode="builtin"))
-                except HarnessError as exc:
-                    var_harness_status.set(tr(self.lang, "harness_status_error", err=str(exc)))
-                else:
-                    var_harness_status.set(
-                        tr(self.lang, "harness_status_builtin", version=active.version or "?")
-                    )
-                return
-            path_text = var_harness_path.get().strip()
-            if not path_text:
-                var_harness_status.set(tr(self.lang, "harness_custom_no_path"))
-            elif not Path(path_text).expanduser().is_file():
-                var_harness_status.set(
-                    tr(self.lang, "harness_status_custom_missing", path=path_text)
-                )
-            else:
-                var_harness_status.set(
-                    tr(self.lang, "harness_status_custom", path=path_text)
-                )
-
-        def browse_harness() -> None:
-            chosen = filedialog.askopenfilename(
-                parent=dlg,
-                title=tr(self.lang, "harness_custom_radio"),
-                filetypes=[("Python files", "*.py"), ("All files", "*.*")],
-            )
-            if chosen:
-                var_harness_path.set(chosen)
-                var_harness_mode.set("custom")
-                refresh_harness_status()
-
-        def create_harness() -> None:
-            try:
-                created = create_custom_harness_file(self._custom_harness_dir)
-            except HarnessError as exc:
-                messagebox.showerror(tr(self.lang, "harness_error_title"), str(exc))
-                return
-            var_harness_path.set(str(created))
-            var_harness_mode.set("custom")
-            refresh_harness_status()
-
-        var_harness_mode.trace_add("write", lambda *_args: refresh_harness_status())
-        ent_harness_path.bind("<FocusOut>", refresh_harness_status)
-        # Exposed for layout/behaviour tests; no application logic reads this.
-        dlg._harness_controls = {
-            "mode_var": var_harness_mode,
-            "path_var": var_harness_path,
-            "path_entry": ent_harness_path,
-            "path_label": lbl_harness_path,
-            "browse_button": btn_browse,
-            "create_button": btn_create,
-            "custom_note": lbl_custom_note,
-            "status_var": var_harness_status,
-        }
-        refresh_harness_status()
-
-        btns = ttk.Frame(frm)
-        btns.grid(row=6, column=0, columnspan=2, sticky=tk.E)
-
-        def on_reset_url() -> None:
-            prov_key = label_to_key[var_prov_label.get()]
-            var_base.set(PROVIDER_CATALOG[prov_key]["default_base_url"])
-
-        def on_save() -> None:
-            prov_key = label_to_key[var_prov_label.get()]
-            default_url = PROVIDER_CATALOG[prov_key]["default_base_url"].rstrip("/")
-            entered_url = var_base.get().strip().rstrip("/")
-            harness_choice = HarnessSettings(
-                mode=var_harness_mode.get().strip() or "builtin",
-                custom_path=var_harness_path.get().strip(),
-            )
-            if harness_choice.mode == "custom":
-                # Validate existence before any warning/execution; then warn
-                # 3 times BEFORE importing the user-authored Python file.
-                if not Path(harness_choice.custom_path).expanduser().is_file():
-                    messagebox.showerror(
-                        tr(self.lang, "harness_error_title"),
-                        tr(self.lang, "harness_status_custom_missing", path=harness_choice.custom_path),
-                    )
-                    return
-                if not self._confirm_custom_harness(harness_choice.custom_path):
-                    return
-            try:
-                active_harness = load_harness(harness_choice)
-            except HarnessError as exc:
-                messagebox.showerror(tr(self.lang, "harness_error_title"), str(exc))
-                return
-            self.llm_settings = LLMSettings(
-                provider=prov_key,
-                api_key=var_key.get().strip(),
-                model=var_model.get().strip() or DEFAULT_MODELS.get(prov_key, ""),
-                base_url="" if entered_url == default_url else entered_url,
-            )
-            save_llm_settings(self.llm_settings)
-            save_harness_settings(harness_choice)
-            self._update_llm_button_label()
-            self.var_nl_mode.set(tr(self.lang, "nl_mode_llm"))
-            harness_line = (
-                tr(self.lang, "harness_status_builtin", version=active_harness.version or "?")
-                if active_harness.kind == "builtin"
-                else tr(self.lang, "harness_status_custom", path=active_harness.origin)
-            )
-            self._write_console(
-                f"{self.llm_settings.provider} / {self.llm_settings.resolved_model()}\n"
-                f"{self.llm_settings.resolved_base_url()}\n{harness_line}",
-                title=tr(self.lang, "llm_title"),
-            )
-            dlg.destroy()
-
-        ttk.Button(btns, text=tr(self.lang, "llm_reset_url"), command=on_reset_url).pack(side=tk.LEFT, padx=(0, 6))
-        ttk.Button(btns, text=tr(self.lang, "btn_cancel"), command=dlg.destroy).pack(side=tk.LEFT, padx=(0, 6))
-        ttk.Button(btns, text=tr(self.lang, "btn_save_plain"), command=on_save).pack(side=tk.LEFT)
-
-    def _refresh_schedule_button(self) -> None:
-        active = is_launchd_loaded()
-        self.var_sched_btn.set(tr(self.lang, "sched_on" if active else "sched_off"))
-
     def _apply_language(self, new_lang: str) -> None:
         was_llm = self.var_nl_mode.get().startswith("LLM")
         self.lang = new_lang
@@ -2076,6 +1648,7 @@ class OrganizeGUI(tk.Tk):
         self.btn_save_as.configure(text=tr(self.lang, "btn_save_as"))
         self.btn_save.configure(text=tr(self.lang, "btn_save"))
         self.btn_check.configure(text=tr(self.lang, "btn_check"))
+        self.btn_stop.configure(text=tr(self.lang, "btn_stop"))
         self._refresh_action_labels()
         self.btn_app_settings.configure(text=tr(self.lang, "btn_app_settings"))
         self._refresh_schedule_button()
@@ -2111,6 +1684,8 @@ class OrganizeGUI(tk.Tk):
         self.notebook.tab(1, text=tr(self.lang, "tab_raw"))
         self.notebook.tab(2, text=tr(self.lang, "tab_manual"))
         self.lbl_recipes.configure(text=tr(self.lang, "lbl_recipes"))
+        for index, button in enumerate(self.recipe_buttons):
+            button.configure(text=f"+ {recipe_label(self.lang, index)}")
         self._refresh_rule_list()
 
         self._render_manual()
@@ -2118,32 +1693,6 @@ class OrganizeGUI(tk.Tk):
         self._write_console(tr(self.lang, "lang_applied"), title=tr(self.lang, "settings_title"))
 
     # --- engine resolution helpers ---------------------------------------
-
-    def _reload_engine(self) -> None:
-        """Re-resolve after the user changes/resets the custom path."""
-        self.engine_resolution = resolve_engine()
-        self.engine = self.engine_resolution.engine
-
-    def _engine_error_text(self, info: EngineInfo) -> str:
-        if info.error is None:
-            return str(info.path)
-        return tr(
-            self.lang,
-            f"engine_err_{info.error.value}",
-            path=str(info.path),
-            detail=info.detail or "",
-        )
-
-    def _engine_status_text(self) -> str:
-        if self.engine is None:
-            return tr(self.lang, "engine_status_missing")
-        source = tr(self.lang, f"engine_source_{self.engine.source.value}")
-        return tr(self.lang, "engine_status", source=source, version=self.engine.version)
-
-    def _engine_path_text(self) -> str:
-        if self.engine is None:
-            return tr(self.lang, "engine_status_missing")
-        return str(self.engine.path)
 
     def _refresh_footer(self) -> None:
         """Keep the attribution/version footer in sync with the active engine."""
@@ -2154,413 +1703,27 @@ class OrganizeGUI(tk.Tk):
         self.footer_versions_var.set(text)
         self.footer_link.configure(text=tr(self.lang, "settings_attribution"))
 
-    def _report_engine_startup_status(self) -> None:
-        """Show a friendly dialog for invalid/missing engines instead of crashing."""
-        resolution = self.engine_resolution
-        if resolution.engine is None:
-            detail = ""
-            if resolution.custom_error is not None:
-                detail = self._engine_error_text(resolution.custom_error)
-            elif resolution.bundled_errors:
-                detail = self._engine_error_text(resolution.bundled_errors[-1])
-            messagebox.showerror(
-                tr(self.lang, "engine_validation_title"),
-                tr(self.lang, "engine_startup_missing", err=detail or "-"),
-            )
-        elif resolution.custom_error is not None:
-            messagebox.showwarning(
-                tr(self.lang, "engine_validation_title"),
-                tr(
-                    self.lang,
-                    "engine_startup_fallback",
-                    err=self._engine_error_text(resolution.custom_error),
-                ),
-            )
-
-    def _resync_launchd_engine(self) -> None:
-        """Re-register launchd so background jobs use the new absolute path."""
-        if not is_launchd_loaded():
-            return
-        result = install_launchd_schedule(load_launchd_schedule(), self.config_path)
-        if result.ok:
-            self._write_console(
-                tr(self.lang, "engine_launchd_resynced"), title=tr(self.lang, "settings_title")
-            )
-        else:
-            messagebox.showwarning(
-                tr(self.lang, "settings_engine"),
-                tr(self.lang, "engine_launchd_resync_failed", err=result.message),
-            )
-
-    def _open_app_settings_dialog(self) -> None:
-        dlg = tk.Toplevel(self)
-        dlg.title(tr(self.lang, "settings_title"))
-        dlg.geometry("760x700")
-        dlg.resizable(False, False)
-        dlg.transient(self)
-        dlg.grab_set()
-
-        frm = ttk.Frame(dlg, padding=16)
-        frm.pack(fill=tk.BOTH, expand=True)
-        frm.columnconfigure(1, weight=1)
-
-        lang_labels = [label for _, label in SUPPORTED_LANGUAGES]
-        label_to_code = {label: code for code, label in SUPPORTED_LANGUAGES}
-        code_to_label = {code: label for code, label in SUPPORTED_LANGUAGES}
-        var_lang_label = tk.StringVar(value=code_to_label.get(self.lang, lang_labels[0]))
-
-        ttk.Label(frm, text=tr(self.lang, "settings_lang"), style="Section.TLabel").grid(
-            row=0, column=0, sticky=tk.W, pady=5, padx=(0, 10)
-        )
-        ttk.Combobox(frm, textvariable=var_lang_label, values=lang_labels, state="readonly").grid(
-            row=0, column=1, sticky=tk.EW, pady=5
-        )
-        ttk.Label(
-            frm, text=tr(self.lang, "settings_lang_note"), foreground=self._palette.muted, font=("SF Pro Text", 10)
-        ).grid(row=1, column=0, columnspan=2, sticky=tk.W, pady=(0, 8))
-
-        ttk.Separator(frm, orient=tk.HORIZONTAL).grid(
-            row=2, column=0, columnspan=2, sticky=tk.EW, pady=8
-        )
-
-        # --- Engine / Binary Path ----------------------------------------
-        ttk.Label(frm, text=tr(self.lang, "settings_engine"), style="Section.TLabel").grid(
-            row=3, column=0, columnspan=2, sticky=tk.W, pady=(2, 4)
-        )
-        var_engine_status = tk.StringVar(value=self._engine_status_text())
-        var_engine_path = tk.StringVar(value=load_custom_engine_path())
-        var_versions = tk.StringVar()
-
-        ttk.Label(frm, text=tr(self.lang, "settings_engine_status")).grid(
-            row=4, column=0, sticky=tk.W, pady=3, padx=(0, 10)
-        )
-        ttk.Label(frm, textvariable=var_engine_status, style="Path.TLabel").grid(
-            row=4, column=1, sticky=tk.W, pady=3
-        )
-
-        var_engine_active = tk.StringVar(value=self._engine_path_text())
-        ttk.Label(frm, text=tr(self.lang, "settings_engine_active")).grid(
-            row=5, column=0, sticky=tk.NW, pady=3, padx=(0, 10)
-        )
-        ttk.Label(
-            frm,
-            textvariable=var_engine_active,
-            style="Path.TLabel",
-            wraplength=560,
-            justify=tk.LEFT,
-        ).grid(row=5, column=1, sticky=tk.W, pady=3)
-
-        ttk.Label(frm, text=tr(self.lang, "settings_engine_path")).grid(
-            row=6, column=0, sticky=tk.W, pady=3, padx=(0, 10)
-        )
-        path_row = ttk.Frame(frm)
-        path_row.grid(row=6, column=1, sticky=tk.EW, pady=3)
-        ttk.Entry(path_row, textvariable=var_engine_path, font=("Menlo", 11)).pack(
-            side=tk.LEFT, fill=tk.X, expand=True
-        )
-
-        def on_browse_engine() -> None:
-            current = Path(var_engine_path.get()).expanduser() if var_engine_path.get().strip() else None
-            if current is not None:
-                initial_dir = str(current.parent)
-            else:
-                homebrew_bin = Path("/opt/homebrew/bin")
-                initial_dir = str(homebrew_bin if homebrew_bin.is_dir() else Path.home())
-            chosen = filedialog.askopenfilename(
-                title=tr(self.lang, "settings_engine_browse"),
-                initialdir=initial_dir,
-            )
-            if chosen:
-                var_engine_path.set(chosen)
-
-        ttk.Button(
-            path_row, text=tr(self.lang, "settings_engine_browse"), command=on_browse_engine
-        ).pack(side=tk.RIGHT, padx=(6, 0))
-
-        ttk.Label(
-            frm,
-            text=tr(self.lang, "settings_engine_note"),
-            foreground=self._palette.muted,
-            font=("SF Pro Text", 10),
-            wraplength=610,
-            justify=tk.LEFT,
-        ).grid(row=7, column=0, columnspan=2, sticky=tk.W, pady=(2, 6))
-
-        engine_btns = ttk.Frame(frm)
-        engine_btns.grid(row=8, column=0, columnspan=2, sticky=tk.E, pady=(0, 6))
-
-        def refresh_engine_ui() -> None:
-            self._reload_engine()
-            var_engine_status.set(self._engine_status_text())
-            var_engine_active.set(self._engine_path_text())
-            self._refresh_footer()
-            var_versions.set(self.footer_versions_var.get())
-
-        def save_engine(show_success: bool = True) -> bool:
-            raw = var_engine_path.get().strip()
-            if not raw:
-                save_custom_engine_path(None)
-                refresh_engine_ui()
-                self._resync_launchd_engine()
-                if show_success:
-                    messagebox.showinfo(
-                        tr(self.lang, "engine_reset_title"),
-                        tr(self.lang, "engine_reset_body"),
-                    )
-                return True
-
-            inspected = inspect_engine(raw, source=EngineSource.CUSTOM)
-            if not inspected.ok:
-                messagebox.showerror(
-                    tr(self.lang, "engine_validation_title"), self._engine_error_text(inspected)
-                )
-                return False
-
-            save_custom_engine_path(str(inspected.path))
-            var_engine_path.set(str(inspected.path))
-            refresh_engine_ui()
-            if self.engine is None:
-                messagebox.showerror(
-                    tr(self.lang, "engine_validation_title"),
-                    tr(self.lang, "engine_status_missing"),
-                )
-                return False
-            self._resync_launchd_engine()
-            if show_success:
-                messagebox.showinfo(
-                    tr(self.lang, "engine_saved_title"),
-                    tr(
-                        self.lang,
-                        "engine_saved_body",
-                        path=str(inspected.path),
-                        version=inspected.version,
-                    ),
-                )
-            return True
-
-        def on_engine_reset() -> None:
-            var_engine_path.set("")
-            save_engine(show_success=True)
-
-        ttk.Button(
-            engine_btns, text=tr(self.lang, "settings_engine_reset"), command=on_engine_reset
-        ).pack(side=tk.LEFT, padx=(0, 6))
-        ttk.Button(
-            engine_btns, text=tr(self.lang, "settings_engine_save"), command=save_engine
-        ).pack(side=tk.LEFT)
-
-        ttk.Separator(frm, orient=tk.HORIZONTAL).grid(
-            row=9, column=0, columnspan=2, sticky=tk.EW, pady=8
-        )
-
-        # --- About / versions / attribution ------------------------------
-        ttk.Label(frm, text=tr(self.lang, "settings_version"), style="Section.TLabel").grid(
-            row=10, column=0, sticky=tk.W, pady=4, padx=(0, 10)
-        )
-        ttk.Label(frm, text=f"Organize GUI v{__version__}", style="Path.TLabel").grid(
-            row=10, column=1, sticky=tk.W, pady=4
-        )
-
-        ttk.Label(frm, text=tr(self.lang, "settings_repo"), style="Section.TLabel").grid(
-            row=11, column=0, sticky=tk.W, pady=4, padx=(0, 10)
-        )
-        repo_row = ttk.Frame(frm)
-        repo_row.grid(row=11, column=1, sticky=tk.EW, pady=4)
-        ttk.Label(repo_row, text=REPO_URL, style="Path.TLabel").pack(side=tk.LEFT)
-        ttk.Button(
-            repo_row, text=tr(self.lang, "btn_open_repo"), command=lambda: webbrowser.open(REPO_URL)
-        ).pack(side=tk.RIGHT)
-
-        ttk.Label(frm, text=tr(self.lang, "settings_upstream"), style="Section.TLabel").grid(
-            row=12, column=0, sticky=tk.W, pady=4, padx=(0, 10)
-        )
-        up_row = ttk.Frame(frm)
-        up_row.grid(row=12, column=1, sticky=tk.EW, pady=4)
-        ttk.Label(up_row, text=UPSTREAM_URL, style="Path.TLabel").pack(side=tk.LEFT)
-        ttk.Button(
-            up_row, text=tr(self.lang, "btn_open_upstream"), command=lambda: webbrowser.open(UPSTREAM_URL)
-        ).pack(side=tk.RIGHT)
-
-        ttk.Label(frm, text=tr(self.lang, "settings_donate"), style="Section.TLabel").grid(
-            row=13, column=0, sticky=tk.W, pady=4, padx=(0, 10)
-        )
-        donate_row = ttk.Frame(frm)
-        donate_row.grid(row=13, column=1, sticky=tk.EW, pady=4)
-        ttk.Label(donate_row, text=DONATE_URL, style="Path.TLabel").pack(side=tk.LEFT)
-        ttk.Button(
-            donate_row, text=tr(self.lang, "btn_open_donate"), command=lambda: webbrowser.open(DONATE_URL)
-        ).pack(side=tk.RIGHT)
-
-        ttk.Label(
-            frm, text=tr(self.lang, "settings_privacy"), foreground=self._palette.muted, font=("SF Pro Text", 10)
-        ).grid(row=14, column=0, columnspan=2, sticky=tk.W, pady=(6, 6))
-
-        attribution = ttk.Label(
-            frm,
-            text=tr(self.lang, "settings_attribution"),
-            foreground=self._palette.link,
-            cursor="hand2",
-            font=("SF Pro Text", 10, "underline"),
-        )
-        attribution.grid(row=15, column=0, columnspan=2, sticky=tk.W, pady=(2, 2))
-        attribution.bind("<Button-1>", lambda _e: webbrowser.open(UPSTREAM_URL))
-
-        refresh_engine_ui()
-        ttk.Label(
-            frm, textvariable=var_versions, foreground=self._palette.muted, font=("SF Pro Text", 10)
-        ).grid(row=16, column=0, columnspan=2, sticky=tk.W, pady=(0, 8))
-
-        btns = ttk.Frame(frm)
-        btns.grid(row=17, column=0, columnspan=2, sticky=tk.E)
-
-        def on_apply() -> None:
-            # Persist a changed engine path too, so "Apply" never silently
-            # discards typed input.
-            if var_engine_path.get().strip() != load_custom_engine_path():
-                if not save_engine(show_success=False):
-                    return
-            chosen_code = label_to_code.get(var_lang_label.get(), "ko")
-            self._apply_language(chosen_code)
-            dlg.destroy()
-
-        ttk.Button(btns, text=tr(self.lang, "btn_close"), command=dlg.destroy).pack(side=tk.LEFT, padx=(0, 6))
-        ttk.Button(btns, text=tr(self.lang, "btn_apply"), command=on_apply).pack(side=tk.LEFT)
-
-    def _open_schedule_dialog(self) -> None:
-        current = load_launchd_schedule()
-        loaded = is_launchd_loaded()
-
-        dlg = tk.Toplevel(self)
-        dlg.title(tr(self.lang, "sched_title"))
-        dlg.geometry("540x430")
-        dlg.resizable(False, False)
-        dlg.transient(self)
-        dlg.grab_set()
-
-        frm = ttk.Frame(dlg, padding=14)
-        frm.pack(fill=tk.BOTH, expand=True)
-        frm.columnconfigure(1, weight=1)
-
-        status_text = tr(self.lang, "sched_status_on" if loaded else "sched_status_off")
-        ttk.Label(frm, text=status_text, style="Section.TLabel").grid(
-            row=0, column=0, columnspan=2, sticky=tk.W, pady=(0, 10)
-        )
-
-        var_mode = tk.StringVar(value=current.mode)
-        var_interval = tk.StringVar(value=str(current.interval_minutes))
-        var_hour = tk.StringVar(value=f"{current.hour:02d}")
-        var_min = tk.StringVar(value=f"{current.minute:02d}")
-        # The schedule dialog used the Korean names in every language.
-        day_names = list(weekday_names(self.lang))
-        cur_wd = current.weekday if 0 <= current.weekday < len(day_names) else 1
-        var_weekday = tk.StringVar(value=day_names[cur_wd])
-        var_run_at_load = tk.BooleanVar(value=current.run_at_load)
-
-        mode_frame = ttk.LabelFrame(frm, text=tr(self.lang, "sched_mode_frame"), padding=8)
-        mode_frame.grid(row=1, column=0, columnspan=2, sticky=tk.EW, pady=(0, 10))
-        for val, key in (
-            ("interval", "sched_mode_interval"),
-            ("daily", "sched_mode_daily"),
-            ("weekly", "sched_mode_weekly"),
-            ("watch", "sched_mode_watch"),
-        ):
-            ttk.Radiobutton(mode_frame, text=tr(self.lang, key), value=val, variable=var_mode).pack(anchor=tk.W, pady=2)
-
-        opt_frame = ttk.Frame(frm)
-        opt_frame.grid(row=2, column=0, columnspan=2, sticky=tk.EW, pady=(0, 8))
-
-        ttk.Label(opt_frame, text=tr(self.lang, "sched_interval")).grid(row=0, column=0, sticky=tk.W, padx=(0, 4), pady=3)
-        ttk.Entry(opt_frame, textvariable=var_interval, width=6).grid(row=0, column=1, sticky=tk.W, padx=(0, 12))
-
-        ttk.Label(opt_frame, text=tr(self.lang, "sched_time")).grid(row=0, column=2, sticky=tk.W, padx=(0, 4))
-        time_box = ttk.Frame(opt_frame)
-        time_box.grid(row=0, column=3, sticky=tk.W, padx=(0, 12))
-        ttk.Entry(time_box, textvariable=var_hour, width=4).pack(side=tk.LEFT)
-        ttk.Label(time_box, text=":").pack(side=tk.LEFT, padx=2)
-        ttk.Entry(time_box, textvariable=var_min, width=4).pack(side=tk.LEFT)
-
-        ttk.Label(opt_frame, text=tr(self.lang, "sched_weekday")).grid(row=0, column=4, sticky=tk.W, padx=(0, 4))
-        ttk.Combobox(opt_frame, textvariable=var_weekday, values=day_names, state="readonly", width=8).grid(
-            row=0, column=5, sticky=tk.W
-        )
-
-        watch_hdr = ttk.Frame(frm)
-        watch_hdr.grid(row=3, column=0, columnspan=2, sticky=tk.EW, pady=(4, 2))
-        ttk.Label(watch_hdr, text=tr(self.lang, "sched_watch_lbl")).pack(side=tk.LEFT)
-
-        txt_watch = scrolledtext.ScrolledText(frm, height=4, font=("Menlo", 11))
-        txt_watch.grid(row=4, column=0, columnspan=2, sticky=tk.EW, pady=(0, 6))
-        txt_watch.insert("1.0", "\n".join(current.watch_paths))
-
-        def fill_from_rules() -> None:
-            locs = extract_rule_locations(self.data)
-            txt_watch.delete("1.0", tk.END)
-            txt_watch.insert("1.0", "\n".join(locs))
-
-        ttk.Button(watch_hdr, text=tr(self.lang, "sched_fill_rules"), command=fill_from_rules).pack(side=tk.RIGHT)
-
-        ttk.Checkbutton(frm, text=tr(self.lang, "sched_run_at_load"), variable=var_run_at_load).grid(
-            row=5, column=0, columnspan=2, sticky=tk.W, pady=(0, 10)
-        )
-
-        btns = ttk.Frame(frm)
-        btns.grid(row=6, column=0, columnspan=2, sticky=tk.EW)
-
-        def on_logs() -> None:
-            self._write_console(read_schedule_logs(), title=tr(self.lang, "sched_view_logs"))
-
-        def on_disable() -> None:
+    def _on_close(self) -> None:
+        if self._cancel_event is not None and not self._cancel_event.is_set():
             if not messagebox.askyesno(
-                tr(self.lang, "sched_disable"), tr(self.lang, "confirm_sched_off_body")
+                tr(self.lang, "quit_running_title"),
+                tr(self.lang, "quit_running_body"),
+                icon=messagebox.WARNING,
+                default=messagebox.NO,
             ):
                 return
-            res = uninstall_launchd_schedule()
-            self._refresh_schedule_button()
-            self._write_console(res.message, title=tr(self.lang, "sched_disable"))
-            dlg.destroy()
-
-        def on_apply() -> None:
-            if self.dirty and not self._save():
+        # Closing the window does not fire FocusOut, so text still being typed
+        # in the form (or raw YAML) must be committed before checking dirty.
+        if not self._commit_editor():
+            if not messagebox.askyesno(
+                tr(self.lang, "quit_invalid_form_title"),
+                tr(self.lang, "quit_invalid_form_body"),
+                icon=messagebox.WARNING,
+                default=messagebox.NO,
+            ):
                 return
-            try:
-                interval_min = max(1, int(var_interval.get().strip()))
-                hour = max(0, min(23, int(var_hour.get().strip())))
-                minute = max(0, min(59, int(var_min.get().strip())))
-            except ValueError:
-                messagebox.showerror(tr(self.lang, "err_sched_nums_title"), tr(self.lang, "err_sched_nums"))
-                return
-
-            wd_map = {label: num for num, label in enumerate(day_names)}
-            watch_lines = [ln.strip() for ln in txt_watch.get("1.0", tk.END).splitlines() if ln.strip()]
-            if not self._confirm_for_schedule(self.rules):
-                self._write_console(
-                    tr(self.lang, "danger_cancelled"), title=tr(self.lang, "danger_title")
-                )
-                return
-            sched = LaunchdSchedule(
-                enabled=True,
-                mode=var_mode.get(),
-                interval_minutes=interval_min,
-                hour=hour,
-                minute=minute,
-                weekday=wd_map.get(var_weekday.get(), 1),
-                watch_paths=watch_lines or extract_rule_locations(self.data),
-                run_at_load=bool(var_run_at_load.get()),
-            )
-            res = install_launchd_schedule(sched, self.config_path)
-            self._refresh_schedule_button()
-            self._write_console(res.message, title=tr(self.lang, "sched_title"))
-            if res.ok:
-                dlg.destroy()
-            else:
-                messagebox.showerror(tr(self.lang, "err_generic_title"), res.message)
-
-        ttk.Button(btns, text=tr(self.lang, "sched_view_logs"), command=on_logs).pack(side=tk.LEFT)
-        ttk.Button(btns, text=tr(self.lang, "sched_disable"), command=on_disable).pack(side=tk.LEFT, padx=(6, 0))
-        ttk.Button(btns, text=tr(self.lang, "btn_close"), command=dlg.destroy).pack(side=tk.RIGHT, padx=(6, 0))
-        ttk.Button(btns, text=tr(self.lang, "sched_enable"), command=on_apply).pack(side=tk.RIGHT)
-
-    def _on_close(self) -> None:
+            self.destroy()
+            return
         if self.dirty:
             ans = messagebox.askyesnocancel(
                 tr(self.lang, "confirm_quit_title"), tr(self.lang, "confirm_quit_body")
@@ -2571,8 +1734,38 @@ class OrganizeGUI(tk.Tk):
                 return
         self.destroy()
 
+    def destroy(self) -> None:
+        if getattr(self, "_cancel_event", None) is not None:
+            # Never leave an organize run going after the window is gone.
+            self._cancel_event.set()
+        pin_active_engine(None)
+        self._cancel_pending_after_callbacks()
+        super().destroy()
+
+    def _cancel_pending_after_callbacks(self) -> None:
+        """Drop every scheduled ``after()`` callback before tearing Tk down.
+
+        Callbacks such as the startup engine check or the background-job poll
+        would otherwise fire into a deleted interpreter ("invalid command
+        name ..."), which Tk 9 can turn into a segmentation fault.
+        """
+        try:
+            pending = self.tk.splitlist(self.tk.call("after", "info"))
+        except tk.TclError:
+            return
+        for after_id in pending:
+            try:
+                self.after_cancel(after_id)
+            except (tk.TclError, ValueError):
+                pass
+
 
 def run_gui(config_path: Path) -> int:
     app = OrganizeGUI(config_path=config_path)
     app.mainloop()
+    # destroy() asked a running organize job to stop; give the worker time to
+    # terminate the process instead of orphaning it when the interpreter exits.
+    job = getattr(app, "_job_thread", None)
+    if job is not None and job.is_alive():
+        job.join(timeout=10)
     return 0

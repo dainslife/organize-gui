@@ -21,6 +21,7 @@ except ImportError:  # pragma: no cover
 from organize_gui.engine import EngineResolution
 from organize_gui.harness_runtime import HarnessSettings
 from organize_gui.i18n import tr
+from organize_gui.ui import llm_dialog
 
 
 def _probe_harness(path: Path, marker: Path) -> None:
@@ -93,7 +94,7 @@ class HarnessSettingsUiTest(unittest.TestCase):
 
     def _open_dialog(self, settings: HarnessSettings | None = None) -> tk.Toplevel:
         with patch.object(
-            self.gui, "load_harness_settings", return_value=settings or HarnessSettings()
+            llm_dialog, "load_harness_settings", return_value=settings or HarnessSettings()
         ):
             self.app._open_llm_settings_dialog()
         self.app.update()
@@ -230,8 +231,8 @@ class HarnessSettingsUiTest(unittest.TestCase):
         self.assertIsNotNone(save_button)
 
         with (
-            patch.object(self.gui, "save_llm_settings") as save_llm,
-            patch.object(self.gui, "save_harness_settings") as save_harness,
+            patch.object(llm_dialog, "save_llm_settings") as save_llm,
+            patch.object(llm_dialog, "save_harness_settings") as save_harness,
         ):
             ask_cancel = MagicMock(side_effect=[True, False])
             with patch.object(self.gui.messagebox, "askyesno", ask_cancel):
@@ -269,8 +270,8 @@ class HarnessSettingsUiTest(unittest.TestCase):
         self.assertEqual(controls["mode_var"].get(), "builtin")
         save_button = self._find(dialog, ttk.Button, tr("ko", "btn_save_plain"))
         with (
-            patch.object(self.gui, "save_llm_settings") as save_llm,
-            patch.object(self.gui, "save_harness_settings") as save_harness,
+            patch.object(llm_dialog, "save_llm_settings") as save_llm,
+            patch.object(llm_dialog, "save_harness_settings") as save_harness,
             patch.object(self.gui.messagebox, "askyesno") as ask,
         ):
             save_button.invoke()

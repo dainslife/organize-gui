@@ -323,3 +323,33 @@ def resolve_engine(
         custom_error=custom_error,
         bundled_errors=tuple(bundled_errors),
     )
+
+
+# --- process-wide active engine --------------------------------------------
+#
+# Resolving runs ``<candidate> --version`` for every candidate (each a fresh
+# Python interpreter start). The GUI resolves once at startup and again only
+# when the user changes the engine setting, then pins the result here so every
+# check/sim/run, rule generation and launchd registration reuses it instead of
+# re-probing, and always uses the same engine the Settings window shows.
+
+_pinned_engine: EngineInfo | None = None
+
+
+def pin_active_engine(engine: EngineInfo | None) -> None:
+    """Pin (or with ``None`` un-pin) the engine :func:`active_engine_path` returns."""
+    global _pinned_engine
+    _pinned_engine = engine
+
+
+def active_engine_path() -> str | None:
+    """Return the pinned engine if it still exists, else resolve afresh."""
+    pinned = _pinned_engine
+    if pinned is not None and pinned.ok:
+        try:
+            if pinned.path.is_file():
+                return str(pinned.path)
+        except OSError:
+            pass
+    engine = resolve_engine().engine
+    return str(engine.path) if engine is not None else None

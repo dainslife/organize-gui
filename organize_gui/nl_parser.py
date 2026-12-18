@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from organize_gui import __version__
+from organize_gui.i18n import REPO_URL
 from organize_gui.config import migrated_config_path
 from organize_gui.fsutil import atomic_write_text
 from organize_gui.harness_runtime import (
@@ -42,7 +43,7 @@ PROVIDER_CATALOG: dict[str, dict[str, Any]] = {
     "anthropic": {
         "label": "Anthropic Claude",
         "default_base_url": "https://api.anthropic.com/v1",
-        "models": ["claude-3-5-haiku-latest", "claude-3-7-sonnet-latest", "claude-sonnet-4-0"],
+        "models": ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"],
         "env_var": "ANTHROPIC_API_KEY",
         "requires_key": True,
     },
@@ -58,7 +59,7 @@ PROVIDER_CATALOG: dict[str, dict[str, Any]] = {
         "default_base_url": "https://openrouter.ai/api/v1",
         "models": [
             "google/gemini-2.5-flash",
-            "anthropic/claude-3.5-haiku",
+            "anthropic/claude-haiku-5.5",
             "openai/gpt-4o-mini",
             "meta-llama/llama-3.3-70b-instruct",
         ],
@@ -213,6 +214,23 @@ def _find_day_count(lower: str) -> int | None:
     return None
 
 
+def _has_keyword(lower: str, keywords: tuple[str, ...]) -> bool:
+    """Keyword test for the local parser.
+
+    Korean keywords match as substrings (particles attach directly: "태그를",
+    "중복된"). ASCII keywords must be whole words, so "tag" no longer fires on
+    "stage"/"vintage" or "sort" on "resort". Common inflections ("moves",
+    "sorted", "tagged") still count.
+    """
+    for keyword in keywords:
+        if keyword.isascii():
+            if re.search(rf"(?<![a-z0-9]){re.escape(keyword)}(?:s|es|d|ed|ged)?(?![a-z0-9])", lower):
+                return True
+        elif keyword in lower:
+            return True
+    return False
+
+
 def parse_local_nl(prompt: str) -> ParseResult:
     """
     Cal366-style deterministic Korean/English natural-language parser.
@@ -328,7 +346,7 @@ def parse_local_nl(prompt: str) -> ParseResult:
         filters.append({"size": f"{op} {num}{unit}"})
 
     # 5. Filename / Screenshot / Duplicate / Empty / PDF content
-    if any(k in lower for k in ("스크린샷", "screenshot")):
+    if _has_keyword(lower, ("스크린샷", "screenshot", "screenshots")):
         # macOS names screenshots by system language (Screenshot / Korean form).
         # The second escape is the NFD form some Korean names are stored in.
         filters.append({"name": {"contains": ["Screenshot", "\uc2a4\ud06c\ub9b0\uc0f7", "\u1109\u1173\u110f\u1173\u1105\u1175\u11ab\u1109\u1163\u11ba"]}})
@@ -343,21 +361,21 @@ def parse_local_nl(prompt: str) -> ParseResult:
             else:
                 filters.append({"name": {"contains": q}})
 
-    if any(k in lower for k in ("중복", "duplicate")):
+    if _has_keyword(lower, ("중복", "duplicate", "duplicates")):
         filters.append("duplicate")
-    if any(k in lower for k in ("빈 파일", "빈 폴더", "빈폴더", "비어있는", "empty")):
+    if _has_keyword(lower, ("빈 파일", "빈 폴더", "빈폴더", "비어있는", "empty")):
         filters.append("empty")
 
     # 6. Action detection
-    if any(k in lower for k in ("영구 삭제", "완전 삭제", "영구제거", "permanently delete")):
+    if _has_keyword(lower, ("영구 삭제", "완전 삭제", "영구제거", "permanently delete")):
         actions.append("delete")
-    elif any(k in lower for k in ("제거", "삭제", "지워", "지우", "휴지통", "trash", "remove", "delete")):
+    elif _has_keyword(lower, ("제거", "삭제", "지워", "지우", "휴지통", "trash", "remove", "delete")):
         actions.append("trash")
-    elif any(k in lower for k in ("복사", "백업", "copy", "backup")):
+    elif _has_keyword(lower, ("복사", "백업", "copy", "backup")):
         actions.append({"copy": {"dest": dest_path or "~/Downloads/Backup/", "on_conflict": "skip"}})
-    elif any(k in lower for k in ("이동", "옮겨", "옮기", "정리", "분류", "move", "sort")):
+    elif _has_keyword(lower, ("이동", "옮겨", "옮기", "정리", "분류", "move", "sort")):
         if not dest_path:
-            if any(k in lower for k in ("스크린샷", "screenshot")):
+            if _has_keyword(lower, ("스크린샷", "screenshot", "screenshots")):
                 dest_path = "~/Desktop/Screenshots/"
             elif found_exts:
                 dest_path = f"~/Downloads/{found_exts[0].upper()}/"
@@ -365,7 +383,7 @@ def parse_local_nl(prompt: str) -> ParseResult:
                 dest_path = "~/Downloads/Sorted/"
         actions.append({"move": {"dest": dest_path, "on_conflict": "rename_new"}})
 
-    if any(k in lower for k in ("태그", "tag")):
+    if _has_keyword(lower, ("태그", "tag", "tags")):
         tag_m = re.search(r"['\"]([^'\"]+)['\"]", text)
         actions.append({"macos_tags": [tag_m.group(1) if tag_m else "정리됨"]})
 
@@ -520,7 +538,9 @@ def _call_llm_provider(settings: LLMSettings, messages: list[dict[str, str]]) ->
         if api_key:
             headers["Authorization"] = f"Bearer {api_key}"
         if provider == "openrouter":
-            headers["HTTP-Referer"] = "https://github.com/tfeldmann/organize"
+            # Identify this app, not the upstream engine project: organize-gui
+            # is not affiliated with tfeldmann/organize.
+            headers["HTTP-Referer"] = REPO_URL
             headers["X-Title"] = "organize-gui"
         if provider == "opencode_go" or "opencode.ai" in base.lower():
             headers["x-opencode-session"] = _OPENCODE_SESSION_ID

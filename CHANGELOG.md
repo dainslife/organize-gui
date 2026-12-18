@@ -18,6 +18,7 @@
   - `organize_gui/markdown_view.py`: 의존성 없는 Tk Text용 Markdown 렌더러(수동 매뉴얼 탭). `#/##/###` 제목, `**굵게**`/`__굵게__`, 인라인 `` `코드` ``, 펜스 코드, 인용, 중첩 불릿/번호 목록, 구분선 지원. 단일 `*`/`_`는 강조로 해석하지 않아 `"*"`·`".*"` 와일드카드가 깨지지 않음. 주 매뉴얼마다 제목 앞 구분선 자동 삽입, `_render_manual()`이 언어 전환 시 재렌더링
   - `organize_gui/nl_parser.py`: Cal366 스타일 오프라인 한/영 자연어 파서(`parse_local_nl`), 사용자 API 키 기반 LLM 생성기(`generate_with_llm`, 실패 시 하네스 오류 피드백 기반 1회 자동 재시도). **두 생성 경로 모두 활성 하네스(`get_active_harness`)의 `sanitize_and_validate_rule`/`generation_safety_errors`를 통과**해야 하며, LLM 응답은 하네스 `MAX_REPLY_CHARS` 상한과 `refusal:` 계약을 먼저 처리. Gemini/Anthropic 요청의 system 프롬프트는 `messages`의 system 메시지에서 가져와 사용자 정의 하네스 프롬프트도 전달됨. `~/.config/organize-gui/settings.json`(권한 `600`) 설정 관리
   - `organize_gui/gui.py`: Tkinter/ttk 네이티브 macOS GUI(상단 툴바, 자연어 규칙 생성 바, LLM/하네스 설정 모달, 다중 선택·우클릭 컨텍스트 메뉴 규칙 목록, 선택 범위 시뮬레이션/실행, 규칙 편집기/전체 YAML/한글 사용 매뉴얼 탭, 비동기 실행 콘솔, **팻핑거 3회 경고 가드**). 팻핑거 가드: **미승인** 위험 규칙의 생성(원문 YAML·프리셋·레시피·복제·자동 생성·저장)은 매번 무조건 3연속 `askyesno(default=NO)`; 실행(전체·선택·우클릭) 3연속 확인 후 `approve_rule`로 `[허가 됨]` 태그·파일 저장, 승인된 규칙은 이후 가드 생략(일반 실행 확인 1회는 유지); 시뮬레이션 코드 실행 위험·루틴 등록은 미승인 규칙만 3연속 경고. 하네스 설정 UI: `제작자 제공`/`사용자 정의` 라디오, 제작자 제공 선택 시 사용자 정의 영역(경로 Entry·찾기/생성 버튼·안내) `disabled` + `overstrike` 폰트 + `#999999`; 상태 새로고침/경로 입력은 사용자 정의 파일을 **실행하지 않음**; 저장과 자연어 생성(`_generate_rule_from_nl`) 시 사용자 정의 하네스면 실행 전 3회 경고(취소 시 로드·실행 없음). `_custom_harness_dir = migrated_config_path("harnesses")`, `_approvals_path = migrated_config_path("approved_rules.json")`; 매뉴얼 탭은 `render_markdown`으로 렌더링
+  - `organize_gui/ui/`: `gui.py`에서 분리한 믹스인 — `guard.py`(팻핑거 3회 경고·승인·launchd 안내, ADR-0001), `llm_dialog.py`(LLM/하네스 설정), `settings_dialog.py`(설정/정보·엔진 경로), `schedule_dialog.py`(launchd), `recipes.py`(언어별 예제 규칙). 테스트는 의존성을 실제로 쓰는 모듈을 패치해야 함(예: `organize_gui.ui.schedule_dialog.install_launchd_schedule`)
   - `organize_gui/fsutil.py`: 원자적 파일 쓰기(`atomic_write_text/bytes`, 비밀 파일은 생성 시점부터 `0600`), 홈 경로 축약(`contract_home`), 로그 끝부분 읽기(`read_tail`) 공용 헬퍼
   - `organize_gui/cli.py`, `organize_gui/__main__.py`: CLI 진입점
   - `scripts/build_app.py`: 순수 Python PNG/ICNS 아이콘 생성 + 자체 번들(`Contents/Resources/app/organize_gui` 및 `organize_harness`)을 포함한 `Organize GUI.app` 빌드 스크립트. 번들에는 **런타임 `.py` 모듈과 `harness_manifest.json`만** 복사(테스트·문서·캐시·데모·패키징 메타데이터 제외, `_copy_runtime_package`), 필수 런타임 파일 누락 시 실패. 번들된 `organize_harness`가 매니페스트 SHA-256과 다르면 빌드 실패
@@ -28,9 +29,34 @@
   2. 하네스 새 버전을 낼 때: 별도 저장소 `dainslife/organize-harness`에서 버전 커밋·태그 → 앱 `pyproject.toml`·CI의 Git 태그 핀 갱신 → 새 의존성 설치 → `python3 scripts/update_harness_integrity.py`로 `organize_gui/harness_manifest.json` 갱신 (매니페스트를 갱신하지 않으면 앱이 무결성 오류로 하네스를 거부함)
   3. `python3 scripts/build_app.py` (`Organize GUI.app` 번들 최신화 — `Contents/Resources/app/organize_gui`와 설치된 외부 `organize_harness`가 복사되므로 코드 수정 후 반드시 재빌드; 스크립트는 하네스가 앱 저장소 내부 경로면 실패하며, 번들 하네스 해시도 검증됨)
   4. `plutil -lint "Organize GUI.app/Contents/Info.plist"`
-  5. 하네스 자체 테스트: 별도 저장소에서 `python3 -m unittest discover -s tests -v` (GitHub Actions 포함)
+  5. `ruff check organize_gui scripts tests --select F,E9` (CI와 동일)
+  6. 하네스 자체 테스트: 별도 저장소에서 `python3 -m unittest discover -s tests -v` (GitHub Actions 포함)
 
 ## [Unreleased]
+
+### Fixed
+- **폼 편집 유실**: 입력칸에서 포커스가 빠지기 전(FocusOut 전)에 창을 닫으면 저장 확인 없이 편집이 사라지던 문제 수정. 종료·문법 검사·전체 실행 전에 폼/전체 YAML 편집을 먼저 반영(`_commit_editor`)하고, 폼 YAML이 잘못되면 버릴지 묻습니다. 문법 검사가 저장 안 된 디스크 파일을 검사하던 문제도 함께 해결
+- **다른 이름으로 저장 취소**: 3단계 경고 취소·저장 실패 시에도 설정 경로가 새 파일로 바뀌어 실행/저장/자동 실행이 존재하지 않는 파일을 가리키던 문제 수정(이전 경로 복원, 헤더 갱신)
+- **실행 강제 종료**: `organize sim/run`이 120초 후 강제 종료되어 파일이 반쯤 처리될 수 있던 문제 수정. 시간 제한은 `check`(120초)에만 적용(`COMMAND_TIMEOUTS`)
+- **OpenRouter 출처 헤더**: `HTTP-Referer`가 upstream(`tfeldmann/organize`)을 가리키던 것을 이 저장소로 변경
+- **원자적 쓰기**: 고정 이름 `.tmp`를 재사용해 남아 있던 0644 임시 파일 권한이 API 키 파일에 그대로 적용될 수 있던 문제 수정(고유 이름 `O_EXCL` 임시 파일 + `fchmod` + `fsync`)
+- **로컬 파서 키워드**: 영어 키워드가 단어 일부에도 걸리던 문제(`stage`→`tag`, `resort`→`sort`) 수정. 단어 단위로 비교하고 `moves`/`sorted`/`tagged` 같은 활용형은 허용
+- 백엔드 메시지(엔진 없음·시간 초과·자동 실행 등록/해제·자동 실행 로그 제목)가 UI 언어와 상관없이 한국어로 나오던 문제 수정(`CommandResult.error_code`, `ScheduleActionResult.code/params`)
+
+### Added
+- **[■ 중지] 버튼 / `⌘.`**: 실행 중인 시뮬레이션·실행을 중지(프로세스 종료, 중지 전 출력은 콘솔에 유지). 실행 중 창을 닫으면 중지 여부를 먼저 묻고, 종료 시 작업 스레드가 프로세스를 정리할 때까지 기다림
+- **위험 규칙 `⚠` 표시**: 3단계 경고 대상인 미승인 위험 규칙을 목록에 표시하고 한 줄 범례를 보여줌(가드 동작·횟수는 변경 없음 — ADR-0001)
+- 자동 실행(launchd)이 켜져 있으면 저장 시 3단계 경고 본문에 "다음 예약 시점에 확인 없이 실행됨" 안내 추가(경고 횟수는 그대로 3회)
+- 단축키: `⌘O` 열기, `⇧⌘S` 다른 이름으로 저장, `⌘N` 새 규칙
+- 예제 규칙(레시피) 버튼 이름과 규칙 이름이 UI 언어를 따름(`organize_gui/ui/recipes.py`)
+- `docs/adr/0001-fat-finger-guard-always-three-warnings.md`: 팻핑거 가드는 무조건 3회
+
+### Changed
+- Anthropic 기본 모델 목록을 현행 모델(`claude-haiku-5-5`, `claude-sonnet-5-5`, `claude-opus-5-5`)로 갱신
+- 엔진 경로를 시작 시 1회 해석해 고정(`engine.pin_active_engine`)하고 모든 명령이 재사용 — 명령마다 `organize --version` 프로세스를 띄우지 않으며, 설정 창에 보이는 엔진과 실제 실행 엔진이 항상 같음
+- 내장 하네스 SHA-256 검증 결과를 파일 크기·mtime 기준으로 캐시(변경 시에만 재해시)
+- `gui.py`(약 2,750줄)를 분할: LLM/하네스 설정·설정/정보(엔진)·자동 실행 대화상자와 팻핑거 가드를 `organize_gui/ui/` 믹스인으로 이동(약 1,800줄)
+- CI: Python 3.13/3.14 추가, `ruff check --select F,E9` 린트 단계 추가
 
 ## [0.10.1] - 2026-12-17
 

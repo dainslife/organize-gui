@@ -1,9 +1,12 @@
 """Runtime loader for the external ``organize-harness`` dependency.
 
-The harness itself lives in the separate ``organize-harness`` distribution
-(``packages/organize-harness`` in this repo). This module only:
+The harness itself lives in the separate ``organize-harness`` distribution,
+developed in its own repository (https://github.com/dainslife/organize-harness)
+and installed from PyPI with an exact version pin. This module only:
 
-* verifies the built-in dependency against the pinned SHA-256 manifest,
+* verifies the built-in dependency against the pinned SHA-256 manifest
+  (tamper-evidence against version drift and corruption; it is not a security
+  boundary against someone who can already write to site-packages),
 * optionally loads a user-authored harness (explicit opt-in, not pinned),
 * exposes a small adapter used by ``nl_parser`` and the fat-finger guard,
 * keeps the app-side ``organize check`` cross-validation (it needs app config).
@@ -127,9 +130,24 @@ def _find_builtin_package_dir() -> Path:
     if spec is None or not spec.origin:
         raise HarnessLoadError(
             "외부 하네스 의존성(organize-harness)을 찾을 수 없습니다. "
-            "`pip install packages/organize-harness`로 설치하거나 앱을 재빌드해 주세요."
+            "`pip install organize-harness==1.0.0`으로 설치하거나 앱을 재빌드해 주세요."
         )
     return Path(spec.origin).resolve().parent
+
+
+#: (package_dir, expected sha256) -> file stat fingerprint that last hashed OK.
+_verified_fingerprints: dict[tuple[Path, str], tuple[tuple[str, int, int], ...]] = {}
+
+
+def _stat_fingerprint(root: Path) -> tuple[tuple[str, int, int], ...]:
+    """Cheap change detector: relative path, size and mtime of every ``*.py``."""
+    entries = []
+    for path in root.rglob("*.py"):
+        if "__pycache__" in path.parts or not path.is_file():
+            continue
+        st = path.stat()
+        entries.append((path.relative_to(root).as_posix(), st.st_size, st.st_mtime_ns))
+    return tuple(sorted(entries))
 
 
 def verify_builtin_harness(
@@ -141,13 +159,21 @@ def verify_builtin_harness(
     """
     manifest = load_harness_manifest(manifest_path)
     root = Path(package_dir) if package_dir is not None else _find_builtin_package_dir()
+    # The fat-finger guard verifies once per rule on every save/run; re-hash
+    # only when a file's size or mtime changed since the last good check.
+    cache_key = (root, manifest["sha256"])
+    fingerprint = _stat_fingerprint(root)
+    if fingerprint and _verified_fingerprints.get(cache_key) == fingerprint:
+        return root, manifest
     actual = compute_harness_digest(root)
     if not hmac.compare_digest(actual, manifest["sha256"]):
+        _verified_fingerprints.pop(cache_key, None)
         raise HarnessIntegrityError(
             "내장 하네스 무결성 검증에 실패했습니다. 외부 하네스 패키지가 변경되었거나 손상되었습니다.\n"
             f"예상: {manifest['sha256']}\n실제: {actual}\n"
             "공식 버전을 재설치하거나, 신뢰하는 사용자 정의 하네스를 명시적으로 선택해 주세요."
         )
+    _verified_fingerprints[cache_key] = fingerprint
     return root, manifest
 
 

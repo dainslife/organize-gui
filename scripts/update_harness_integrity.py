@@ -5,7 +5,7 @@ The harness source lives in its own repository:
 https://github.com/dainslife/organize-harness
 
 Bump the pinned tag in pyproject.toml / CI first, install the new release
-(`pip install "organize-harness @ git+...@vX.Y.Z"`), then run this script from
+(`pip install organize-harness==X.Y.Z`), then run this script from
 the app checkout. The app verifies this digest before using the built-in
 harness.
 """
@@ -23,7 +23,6 @@ if str(ROOT) not in sys.path:
 from organize_gui.harness_runtime import (  # noqa: E402
     HARNESS_MANIFEST_PATH,
     compute_harness_digest,
-    load_harness_manifest,
 )
 
 try:

@@ -186,7 +186,14 @@ def build_app() -> Path:
         bundled_app_dir / "organize_gui",
         extra_files=("harness_manifest.json",),
     )
-    for required in ("gui.py", "__main__.py", "harness_runtime.py", "harness_manifest.json"):
+    for required in (
+        "gui.py",
+        "__main__.py",
+        "harness_runtime.py",
+        "harness_manifest.json",
+        "ui/__init__.py",
+        "ui/guard.py",
+    ):
         if not (bundled_app_dir / "organize_gui" / required).is_file():
             raise SystemExit(f"Runtime package is incomplete: missing organize_gui/{required}")
 

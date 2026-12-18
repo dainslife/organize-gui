@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import os
 import shutil
 import stat
 import tempfile
@@ -16,7 +15,6 @@ import organize_harness
 from organize_gui import harness_runtime, nl_parser
 from organize_gui.harness_runtime import (
     HARNESS_MANIFEST_PATH,
-    HarnessError,
     HarnessIntegrityError,
     HarnessLoadError,
     HarnessSettings,
