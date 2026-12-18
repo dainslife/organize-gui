@@ -45,6 +45,9 @@
 
 ## はじめ方
 
+### DMG でインストール（Apple Silicon・依存関係をすべて同梱）
+[Releases](https://github.com/dainslife/organize-gui/releases) から `organize-gui-<バージョン>-macos-arm64.dmg` をダウンロードして開き、`Organize GUI.app` を `Applications` にドラッグすればインストール完了です。アプリには **Python 3.12 + Tcl/Tk、PyYAML、`organize-tool` 3.4.0 エンジン、検証済みの `organize-harness`** がすべて含まれているため、Homebrew・pip・Python を別途インストールする必要はありません。設定 / 情報ではエンジンが `同梱` と表示され、自動実行 (launchd) もアプリ内のエンジンを使います。確認: `"/Applications/Organize GUI.app/Contents/MacOS/Organize GUI" --self-test`。アプリは公証されていないため、初回起動がブロックされた場合は **システム設定 → プライバシーとセキュリティ →「このまま開く」** を押すか、`xattr -cr "/Applications/Organize GUI.app"` を実行してください。（Intel Mac は下記の Homebrew または pip を使ってください。）
+
 ### 1. Homebrew ワンコマンドインストール（推奨）
 ```bash
 brew install dainslife/tap/organize-gui
@@ -75,6 +78,9 @@ open "Organize GUI.app"
 
 # ターミナルから直接起動
 python3 -m organize_gui          # GUI 起動
+
+# リリース用の自己完結 DMG をビルド（uv が必要、動作に必要なファイルのみ）
+python3 scripts/build_release.py # -> dist/organize-gui-<version>-macos-<arch>.dmg
 ```
 
 ### 4. Homebrew formula をローカルソースでテスト

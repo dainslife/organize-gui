@@ -45,6 +45,9 @@ A lightweight native macOS GUI companion app built to work with [**tfeldmann/org
 
 ## Getting Started
 
+### DMG install (Apple Silicon · all dependencies included)
+Download `organize-gui-<version>-macos-arm64.dmg` from [Releases](https://github.com/dainslife/organize-gui/releases), open it and drag `Organize GUI.app` to `Applications` — that is the whole installation. The app carries **Python 3.12 + Tcl/Tk, PyYAML, the `organize-tool` 3.4.0 engine and the verified `organize-harness`**, so no Homebrew, pip or Python install is needed. Settings / About shows the engine source as `Bundled`, and auto-run (launchd) uses the same engine inside the app. Check the install with `"/Applications/Organize GUI.app/Contents/MacOS/Organize GUI" --self-test`. The app is not notarized: if macOS blocks the first launch, click **System Settings → Privacy & Security → "Open Anyway"** or run `xattr -cr "/Applications/Organize GUI.app"`. (Intel Macs: use Homebrew or pip below.)
+
 ### 1. One-command Homebrew install (recommended)
 ```bash
 brew install dainslife/tap/organize-gui
@@ -75,6 +78,9 @@ open "Organize GUI.app"
 
 # Or run directly from terminal
 python3 -m organize_gui          # Native GUI
+
+# Self-contained release DMG (needs uv; ships only what is needed to run)
+python3 scripts/build_release.py # -> dist/organize-gui-<version>-macos-<arch>.dmg
 ```
 
 ### 4. Test the Homebrew formula from source
