@@ -266,7 +266,8 @@ class GuiReviewRegressionTest(unittest.TestCase):
             self.addCleanup(patcher.stop)
         for target, value in (
             ("organize_gui.gui.resolve_engine", EngineResolution(engine=None)),
-            ("organize_gui.gui.is_launchd_loaded", False),
+            ("organize_gui.ui.schedule_dialog.is_launchd_loaded", False),
+            ("organize_gui.ui.guard.is_launchd_loaded", False),
         ):
             patcher = patch(target, return_value=value)
             patcher.start()
@@ -376,7 +377,9 @@ class GuiReviewRegressionTest(unittest.TestCase):
     def test_save_warning_mentions_active_schedule_and_stays_three_steps(self) -> None:
         self._type_actions("- delete\n")
         ask = MagicMock(return_value=True)
-        with patch.object(self.gui, "is_launchd_loaded", return_value=True), patch.object(
+        from organize_gui.ui import guard
+
+        with patch.object(guard, "is_launchd_loaded", return_value=True), patch.object(
             self.gui.messagebox, "askyesno", ask
         ):
             self.assertTrue(self.app._save())

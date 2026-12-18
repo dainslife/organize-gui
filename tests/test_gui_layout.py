@@ -10,7 +10,7 @@ import re
 import unittest
 from pathlib import Path
 
-SOURCE = Path(__file__).resolve().parent.parent / "organize_gui" / "gui.py"
+SOURCE = Path(__file__).resolve().parent.parent / "organize_gui" / "ui" / "settings_dialog.py"
 
 
 class SettingsDialogGridTest(unittest.TestCase):

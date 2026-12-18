@@ -23,6 +23,7 @@ except ImportError:  # pragma: no cover
 from organize_gui.config import CommandResult
 from organize_gui.engine import EngineResolution
 from organize_gui.i18n import tr
+from organize_gui.ui import schedule_dialog
 from organize_gui.scheduler_launchd import LaunchdSchedule, ScheduleActionResult
 
 
@@ -407,10 +408,10 @@ class FatFingerGuardGuiTest(unittest.TestCase):
             return None
 
         with (
-            patch.object(self.gui, "load_launchd_schedule", return_value=LaunchdSchedule()),
-            patch.object(self.gui, "is_launchd_loaded", return_value=False),
+            patch.object(schedule_dialog, "load_launchd_schedule", return_value=LaunchdSchedule()),
+            patch.object(schedule_dialog, "is_launchd_loaded", return_value=False),
             patch.object(
-                self.gui,
+                schedule_dialog,
                 "install_launchd_schedule",
                 return_value=ScheduleActionResult(ok=True, message="registered"),
             ) as install,
@@ -495,10 +496,10 @@ class FatFingerGuardGuiTest(unittest.TestCase):
             return None
 
         with (
-            patch.object(self.gui, "load_launchd_schedule", return_value=LaunchdSchedule()),
-            patch.object(self.gui, "is_launchd_loaded", return_value=False),
+            patch.object(schedule_dialog, "load_launchd_schedule", return_value=LaunchdSchedule()),
+            patch.object(schedule_dialog, "is_launchd_loaded", return_value=False),
             patch.object(
-                self.gui,
+                schedule_dialog,
                 "install_launchd_schedule",
                 return_value=ScheduleActionResult(ok=True, message="registered"),
             ) as install,
