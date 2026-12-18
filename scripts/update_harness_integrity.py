@@ -23,7 +23,6 @@ if str(ROOT) not in sys.path:
 from organize_gui.harness_runtime import (  # noqa: E402
     HARNESS_MANIFEST_PATH,
     compute_harness_digest,
-    load_harness_manifest,
 )
 
 try:
