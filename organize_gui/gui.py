@@ -1739,7 +1739,25 @@ class OrganizeGUI(
             # Never leave an organize run going after the window is gone.
             self._cancel_event.set()
         pin_active_engine(None)
+        self._cancel_pending_after_callbacks()
         super().destroy()
+
+    def _cancel_pending_after_callbacks(self) -> None:
+        """Drop every scheduled ``after()`` callback before tearing Tk down.
+
+        Callbacks such as the startup engine check or the background-job poll
+        would otherwise fire into a deleted interpreter ("invalid command
+        name ..."), which Tk 9 can turn into a segmentation fault.
+        """
+        try:
+            pending = self.tk.splitlist(self.tk.call("after", "info"))
+        except tk.TclError:
+            return
+        for after_id in pending:
+            try:
+                self.after_cancel(after_id)
+            except (tk.TclError, ValueError):
+                pass
 
 
 def run_gui(config_path: Path) -> int:

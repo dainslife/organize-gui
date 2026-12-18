@@ -12,6 +12,15 @@ jobs:
       matrix:
         os: [macos-latest, ubuntu-latest]
         python-version: ["3.10", "3.12", "3.13", "3.14"]
+        exclude:
+          # setup-python's macOS 3.13+ builds bundle Tk 9.0 (aqua), which
+          # segfaults when a second Tk() is created after one was destroyed,
+          # as every GUI test does (main crashes the same way). The released
+          # app ships Python 3.12 + Tk 8.6, which macOS 3.10/3.12 cover.
+          - os: macos-latest
+            python-version: "3.13"
+          - os: macos-latest
+            python-version: "3.14"
 
     steps:
       - uses: actions/checkout@v7
