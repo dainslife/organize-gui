@@ -268,24 +268,42 @@ def build_app() -> Path:
     return APP_BUNDLE
 
 
-def _compile_macho_launcher(launcher: Path) -> bool:
-    """Compile a tiny C Mach-O binary embedding libpython so macOS displays 'Organize GUI'."""
+def _compile_macho_launcher(
+    launcher: Path,
+    *,
+    include_dir: str | None = None,
+    py_prefix: Path | None = None,
+    py_dylib: Path | None = None,
+    rpath_dir: str | None = None,
+    tcl_dir: str = "tcl8.6",
+    tk_dir: str = "tk8.6",
+) -> bool:
+    """Compile a tiny C Mach-O binary embedding libpython so macOS displays 'Organize GUI'.
+
+    By default it links the interpreter running this script (developer build).
+    ``scripts/build_release.py`` passes the bundled standalone runtime instead;
+    at launch the binary prefers ``Contents/Resources/python`` when present.
+    """
     if sys.platform != "darwin":
         return False
     clang = shutil.which("clang") or "/usr/bin/clang"
     if not Path(clang).exists():
         return False
 
-    include_dir = sysconfig.get_path("include")
+    if include_dir is None:
+        include_dir = sysconfig.get_path("include")
     if not include_dir or not (Path(include_dir) / "Python.h").exists():
         return False
 
-    py_prefix = Path(sys.prefix)
-    py_dylib = py_prefix / "Python"
+    if py_prefix is None:
+        py_prefix = Path(sys.prefix)
+    if py_dylib is None:
+        py_dylib = py_prefix / "Python"
     if not py_dylib.exists():
         return False
 
-    rpath_dir = str(py_prefix.parent.parent)
+    if rpath_dir is None:
+        rpath_dir = str(py_prefix.parent.parent)
     c_source = r'''
 #define PY_SSIZE_T_CLEAN
 #include <Python.h>
@@ -300,6 +318,12 @@ def _compile_macho_launcher(launcher: Path) -> bool:
 
 #ifndef PY_PREFIX
 #error "PY_PREFIX must be defined"
+#endif
+#ifndef BUNDLED_TCL
+#define BUNDLED_TCL "tcl8.6"
+#endif
+#ifndef BUNDLED_TK
+#define BUNDLED_TK "tk8.6"
 #endif
 
 static void prepend_env_path(const char *name, const char *prefix) {
@@ -339,6 +363,14 @@ int main(int argc, char **argv) {
     char res_app[PATH_MAX];
     snprintf(res_app, sizeof(res_app), "%s/Resources/app", contents_dir);
 
+    /* Self-contained release: Contents/Resources/python is a relocatable
+       CPython with Tcl/Tk and every dependency installed. Developer builds
+       have no such folder and use the build machine's interpreter. */
+    char py_home[PATH_MAX];
+    snprintf(py_home, sizeof(py_home), "%s/Resources/python", contents_dir);
+    struct stat home_st;
+    int bundled_runtime = stat(py_home, &home_st) == 0 && S_ISDIR(home_st.st_mode);
+
     const char *home = getenv("HOME");
     if (home && home[0]) {
         char path_prefix[2048];
@@ -357,7 +389,22 @@ int main(int argc, char **argv) {
         }
     }
 
-    setenv("PYTHONHOME", PY_PREFIX, 1);
+    if (bundled_runtime) {
+        char lib_path[PATH_MAX];
+        setenv("PYTHONHOME", py_home, 1);
+        /* Tcl looks for init.tcl next to the *executable*, which is this
+           launcher, so point Tcl/Tk at the bundled scripts explicitly. */
+        snprintf(lib_path, sizeof(lib_path), "%s/lib/" BUNDLED_TCL, py_home);
+        setenv("TCL_LIBRARY", lib_path, 1);
+        snprintf(lib_path, sizeof(lib_path), "%s/lib/" BUNDLED_TK, py_home);
+        setenv("TK_LIBRARY", lib_path, 1);
+        /* Never pick up ~/.local packages; never write .pyc into the
+           (code-signed) bundle. */
+        setenv("PYTHONNOUSERSITE", "1", 1);
+        setenv("PYTHONDONTWRITEBYTECODE", "1", 1);
+    } else {
+        setenv("PYTHONHOME", PY_PREFIX, 1);
+    }
     prepend_env_path("PYTHONPATH", res_app);
 
     /* Build arguments: [argv[0], "-m", "organize_gui", ...] */
@@ -393,6 +440,8 @@ int main(int argc, char **argv) {
             "-O2",
             f"-I{include_dir}",
             f"-DPY_PREFIX=\"{py_prefix}\"",
+            f"-DBUNDLED_TCL=\"{tcl_dir}\"",
+            f"-DBUNDLED_TK=\"{tk_dir}\"",
             str(src_path),
             str(py_dylib),
             f"-Wl,-rpath,{rpath_dir}",

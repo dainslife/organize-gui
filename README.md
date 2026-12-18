@@ -44,6 +44,9 @@ macOS의 오픈소스 파일 자동화 CLI 도구인 [**tfeldmann/organize**](ht
 
 ## 시작하기
 
+### DMG로 설치 (Apple Silicon · 의존성 모두 포함)
+[Releases](https://github.com/dainslife/organize-gui/releases)에서 `organize-gui-<버전>-macos-arm64.dmg`를 내려받아 열고 `Organize GUI.app`을 `Applications`로 끌어 놓으면 설치가 끝납니다. 앱 안에 **Python 3.12 + Tcl/Tk, PyYAML, `organize-tool` 3.4.0 엔진, 검증된 `organize-harness`**가 모두 들어 있어 Homebrew·pip·Python을 따로 설치할 필요가 없습니다. 엔진은 설정 / 정보에 `번들`로 표시되며, 자동 실행(launchd)도 앱 안의 엔진을 사용합니다. 설치 확인: `"/Applications/Organize GUI.app/Contents/MacOS/Organize GUI" --self-test`. 앱은 Apple 공증을 받지 않았으므로 처음 열 때 차단되면 **시스템 설정 → 개인정보 보호 및 보안 → "그래도 열기"**를 누르거나 `xattr -cr "/Applications/Organize GUI.app"`을 실행하세요. (Intel Mac은 아래 Homebrew 또는 pip 설치를 사용하세요.)
+
 ### 1. Homebrew 한 줄 설치 (권장)
 ```bash
 brew install dainslife/tap/organize-gui
@@ -74,6 +77,9 @@ open "Organize GUI.app"
 
 # 터미널에서 바로 실행
 python3 -m organize_gui          # GUI 실행
+
+# 릴리스용 독립 실행 DMG 빌드 (uv 필요, 작동에 필요한 파일만 포함)
+python3 scripts/build_release.py # → dist/organize-gui-<버전>-macos-<arch>.dmg
 ```
 
 ### 4. Homebrew formula를 로컬 소스로 테스트

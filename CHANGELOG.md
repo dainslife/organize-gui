@@ -34,6 +34,19 @@
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-18
+
+### Added
+- **의존성을 모두 담은 DMG** (`organize-gui-0.11.0-macos-arm64.dmg`): `Organize GUI.app`을 Applications로 끌어 놓으면 설치 끝. 앱 안에 독립 실행 CPython 3.12(+Tcl/Tk 8.6), PyYAML, `organize-tool` 3.4.0 엔진, SHA-256 검증된 `organize-harness`를 포함해 Homebrew·pip·Python 설치가 필요 없음. 자동 실행(launchd)도 앱 안의 엔진을 절대 경로로 사용. 이전 DMG는 빌드한 맥의 Python 프레임워크 경로에 묶여 있어 다른 맥에서는 의존성을 직접 설치해야 했음
+- `scripts/build_release.py`: 위 DMG를 만드는 릴리스 빌드. **작동에 필요한 파일만** 포함 — 헤더·정적 라이브러리·pip/setuptools·IDLE/turtle/test·Tk 데모·man 페이지·미사용 실행 파일·`__pycache__` 제외, `organize-tool`이 끌어오는 PyObjC 메타 패키지(약 150개 프레임워크 바인딩) 대신 실제로 쓰는 `pyobjc-framework-Cocoa`만 설치. 번들 인터프리터로 `unchecked-hash` 바이트코드를 미리 컴파일, ad-hoc 서명, 앱 런처로 `--self-test` + 번들 엔진 `check/sim/run` 종단 검증을 통과해야 DMG 생성
+- `organize-gui --self-test`: Python·PyYAML·하네스 무결성·Tk·엔진을 한 줄씩 점검(설치 확인·버그 리포트용)
+- 네이티브 런처가 `Contents/Resources/python`이 있으면 그 런타임을 쓰고 `TCL_LIBRARY`/`TK_LIBRARY`·`PYTHONNOUSERSITE`·`PYTHONDONTWRITEBYTECODE`를 설정(개발 빌드는 기존처럼 빌드한 인터프리터 사용)
+
+### Notes
+- DMG는 Apple Silicon(arm64)용입니다. Intel Mac은 Homebrew 또는 pip 설치를 사용하세요.
+- Python 3.13+ 독립 실행 빌드는 Tk 9.0을 포함하며 GUI 테스트에서 SIGSEGV가 발생해, 번들 런타임은 Tk 8.6인 3.12로 고정했습니다(3.12 런타임에서 테스트 238개 전부 통과).
+- 앱은 Developer ID로 서명·공증되지 않았습니다. 처음 열 때 차단되면 **시스템 설정 → 개인정보 보호 및 보안 → "그래도 열기"**(macOS 15+), 이전 버전은 Finder에서 **우클릭 → 열기**, 또는 터미널에서 `xattr -cr "/Applications/Organize GUI.app"`.
+
 ### Fixed
 - **폼 편집 유실**: 입력칸에서 포커스가 빠지기 전(FocusOut 전)에 창을 닫으면 저장 확인 없이 편집이 사라지던 문제 수정. 종료·문법 검사·전체 실행 전에 폼/전체 YAML 편집을 먼저 반영(`_commit_editor`)하고, 폼 YAML이 잘못되면 버릴지 묻습니다. 문법 검사가 저장 안 된 디스크 파일을 검사하던 문제도 함께 해결
 - **다른 이름으로 저장 취소**: 3단계 경고 취소·저장 실패 시에도 설정 경로가 새 파일로 바뀌어 실행/저장/자동 실행이 존재하지 않는 파일을 가리키던 문제 수정(이전 경로 복원, 헤더 갱신)
