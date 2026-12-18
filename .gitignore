@@ -36,14 +36,16 @@ env/
 .Spotlight-V100
 .Trashes
 
-# Editors
+# Editors / agent tooling (local, may hold personal permissions)
 .idea/
 .vscode/
 *.swp
 *~
+.claude/settings.local.json
 
 # Local config / secrets / logs / backups
 .env
 .env.*
 *.log
 *.bak
+*.tmp
