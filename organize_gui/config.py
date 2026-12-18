@@ -6,6 +6,7 @@ import copy
 import os
 import shutil
 import subprocess
+import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -22,6 +23,15 @@ ENGINE_NOT_FOUND_MESSAGE = (
     "설정 / 정보 → 엔진 / 실행 파일 경로에서 직접 지정해 주세요.\n"
     "설치 예시: uv tool install organize-tool  또는  pip install organize-tool"
 )
+
+#: ``organize check`` only parses the config, so it gets a hard time limit.
+#: ``sim``/``run`` walk real folders (hashing for ``duplicate`` can take a long
+#: time) and must never be killed half-way through moving files; they run
+#: until done or until the user presses Stop.
+COMMAND_TIMEOUTS: dict[str, float | None] = {"check": 120.0, "sim": None, "run": None}
+
+#: How often the runner checks the cancel flag while ``organize`` is running.
+_CANCEL_POLL_SECONDS = 0.2
 
 
 COMMON_FILTERS: list[tuple[str, str, Any]] = [
@@ -54,6 +64,9 @@ class CommandResult:
     stdout: str
     stderr: str
     command: list[str]
+    #: Machine-readable failure reason the GUI translates
+    #: (``engine_not_found`` | ``timeout`` | ``cancelled`` | ``os_error``).
+    error_code: str | None = None
 
     @property
     def combined_output(self) -> str:
@@ -118,10 +131,9 @@ def find_organize_binary() -> str | None:
     """
     # Imported lazily: engine.py needs subprocess_env/migrated_config_path from
     # this module, and a top-level import here would create a cycle.
-    from organize_gui.engine import resolve_engine
+    from organize_gui.engine import active_engine_path
 
-    engine = resolve_engine().engine
-    return str(engine.path) if engine is not None else None
+    return active_engine_path()
 
 
 def discover_config_path(explicit_path: str | None = None) -> Path:
@@ -307,19 +319,34 @@ def build_rules_config_text(data: dict[str, Any], indices: Iterable[int]) -> str
     return dump_yaml(subset)
 
 
+def _terminate(proc: subprocess.Popen[str]) -> tuple[str, str]:
+    """Stop ``proc`` (SIGTERM, then SIGKILL) and collect what it printed."""
+    proc.terminate()
+    try:
+        return proc.communicate(timeout=5)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        return proc.communicate()
+
+
 def run_organize_command(
     action: str,
     config_path: Path | None = None,
     *,
     config_text: str | None = None,
+    cancel: threading.Event | None = None,
 ) -> CommandResult:
     """Run `organize check|sim|run` against a config file or stdin config.
 
     When ``config_text`` is supplied, the snapshot is piped with ``--stdin``
     instead of reading a file; ``config_path`` is then optional. This is how
     selected rules are checked/simulated/run without saving the whole config.
+
+    Only ``check`` has a time limit (:data:`COMMAND_TIMEOUTS`). Setting
+    ``cancel`` stops the process; the result then has ``error_code="cancelled"``
+    and keeps the output printed so far, so the user sees what already happened.
     """
-    if action not in {"check", "sim", "run"}:
+    if action not in COMMAND_TIMEOUTS:
         raise ValueError(f"Unsupported organize action: {action}")
     if config_text is None and config_path is None:
         raise ValueError("Either config_path or config_text is required")
@@ -334,39 +361,60 @@ def run_organize_command(
             stdout="",
             stderr=ENGINE_NOT_FOUND_MESSAGE,
             command=display_cmd,
+            error_code="engine_not_found",
         )
 
     cmd = [binary, action, "--stdin" if use_stdin else str(config_path)]
+    timeout = COMMAND_TIMEOUTS[action]
     try:
-        proc = subprocess.run(
+        proc = subprocess.Popen(
             cmd,
-            input=config_text if use_stdin else None,
-            capture_output=True,
+            stdin=subprocess.PIPE if use_stdin else subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
             text=True,
-            timeout=120,
-            check=False,
             env=subprocess_env(),
-        )
-        return CommandResult(
-            ok=proc.returncode == 0,
-            returncode=proc.returncode,
-            stdout=proc.stdout,
-            stderr=proc.stderr,
-            command=cmd,
-        )
-    except subprocess.TimeoutExpired:
-        return CommandResult(
-            ok=False,
-            returncode=124,
-            stdout="",
-            stderr="실행 시간이 120초를 초과해 중단되었습니다.",
-            command=cmd,
         )
     except OSError as exc:
         return CommandResult(
-            ok=False,
-            returncode=1,
-            stdout="",
-            stderr=str(exc),
-            command=cmd,
+            ok=False, returncode=1, stdout="", stderr=str(exc), command=cmd, error_code="os_error"
         )
+
+    deadline = None if timeout is None else time.monotonic() + timeout
+    pending_input = config_text if use_stdin else None
+    while True:
+        try:
+            stdout, stderr = proc.communicate(input=pending_input, timeout=_CANCEL_POLL_SECONDS)
+            break
+        except subprocess.TimeoutExpired:
+            # communicate() already sent stdin on the first call.
+            pending_input = None
+        if cancel is not None and cancel.is_set():
+            stdout, stderr = _terminate(proc)
+            return CommandResult(
+                ok=False,
+                returncode=proc.returncode if proc.returncode is not None else -15,
+                stdout=stdout or "",
+                stderr=stderr or "",
+                command=cmd,
+                error_code="cancelled",
+            )
+        if deadline is not None and time.monotonic() >= deadline:
+            stdout, stderr = _terminate(proc)
+            message = f"실행 시간이 {timeout:g}초를 초과해 중단되었습니다."
+            return CommandResult(
+                ok=False,
+                returncode=124,
+                stdout=stdout or "",
+                stderr=((stderr or "") + "\n" + message).strip(),
+                command=cmd,
+                error_code="timeout",
+            )
+
+    return CommandResult(
+        ok=proc.returncode == 0,
+        returncode=proc.returncode,
+        stdout=stdout or "",
+        stderr=stderr or "",
+        command=cmd,
+    )

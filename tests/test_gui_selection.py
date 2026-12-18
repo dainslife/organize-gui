@@ -7,11 +7,12 @@ from __future__ import annotations
 
 import os
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import MagicMock, patch
+from unittest.mock import ANY, MagicMock, patch
 
 import yaml
 
@@ -298,7 +299,8 @@ class GuiSelectionTest(unittest.TestCase):
         fake.assert_called_once()
         args, kwargs = fake.call_args
         self.assertEqual(args, ("sim",))
-        self.assertEqual(set(kwargs), {"config_text"})
+        self.assertEqual(set(kwargs), {"config_text", "cancel"})
+        self.assertIsInstance(kwargs["cancel"], threading.Event)
         payload = yaml.safe_load(kwargs["config_text"])
         self.assertEqual([r["name"] for r in payload["rules"]], ["A", "C"])
         self.assertEqual(payload["settings"], {"dry_run": True})
@@ -350,7 +352,8 @@ class GuiSelectionTest(unittest.TestCase):
         with patch.object(self.gui, "run_organize_command", fake):
             self.app._run_organize("sim")
             self.assertTrue(self._pump_until(lambda: not self.app._running_cmd))
-        fake.assert_called_once_with("sim", self.cfg)
+        fake.assert_called_once_with("sim", self.cfg, cancel=ANY)
+        self.assertIsInstance(fake.call_args.kwargs["cancel"], threading.Event)
 
     def test_context_single_rule_check_and_sim_use_only_that_rule(self) -> None:
         fake = MagicMock(

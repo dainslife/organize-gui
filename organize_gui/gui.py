@@ -53,6 +53,7 @@ from organize_gui.engine import (
     EngineSource,
     inspect_engine,
     load_custom_engine_path,
+    pin_active_engine,
     resolve_engine,
     save_custom_engine_path,
 )
@@ -190,6 +191,9 @@ class OrganizeGUI(tk.Tk):
         # shares the same binary. Invalid custom paths fall back gracefully.
         self.engine_resolution = resolve_engine()
         self.engine = self.engine_resolution.engine
+        pin_active_engine(self.engine)
+        #: Set by the Stop button while organize sim/run is in flight.
+        self._cancel_event: threading.Event | None = None
 
         self._setup_style()
         self._build_ui()
@@ -265,6 +269,10 @@ class OrganizeGUI(tk.Tk):
             top_actions, text=tr(self.lang, "btn_run"), command=lambda: self._run_organize("run")
         )
         self.btn_run.pack(side=tk.LEFT, padx=4)
+        self.btn_stop = ttk.Button(
+            top_actions, text=tr(self.lang, "btn_stop"), command=self._stop_organize, state=tk.DISABLED
+        )
+        self.btn_stop.pack(side=tk.LEFT, padx=4)
         self.var_sched_btn = tk.StringVar()
         self._refresh_schedule_button()
         ttk.Button(
@@ -1198,6 +1206,16 @@ class OrganizeGUI(tk.Tk):
                     break
         return hazards
 
+    def _schedule_note(self, dangerous: list[tuple[dict[str, Any], Any]]) -> str:
+        """Extra warning text when launchd will run saved rules unattended.
+
+        Only adds information to the 3-step warning; it never changes how
+        many confirmations are required.
+        """
+        if not any(rule.get("enabled", True) is not False for rule, _ in dangerous):
+            return ""
+        return tr(self.lang, "danger_schedule_note") if is_launchd_loaded() else ""
+
     def _confirm_for_schedule(self, rules: list[Any]) -> bool:
         dangerous = self._unapproved_dangerous_rules(rules, enabled_only=True)
         if not dangerous:
@@ -1437,8 +1455,13 @@ class OrganizeGUI(tk.Tk):
         )
         if not chosen:
             return
+        previous = self.config_path
         self.config_path = Path(chosen)
-        self._save()
+        if not self._save():
+            # Cancelled (fat-finger guard) or failed: keep working on the old
+            # file so Run/Save/schedule never target a file that was not written.
+            self.config_path = previous
+        self._update_header()
 
     def _save(self) -> bool:
         current_tab = self.notebook.index(self.notebook.select())
@@ -1455,7 +1478,7 @@ class OrganizeGUI(tk.Tk):
         # are exempt; running a rule is what grants that approval.
         dangerous = self._unapproved_dangerous_rules(self.data.get("rules", []))
         if dangerous and not self._confirm_catastrophic_rules(
-            dangerous, "danger_context_create"
+            dangerous, "danger_context_create", extra_note=self._schedule_note(dangerous)
         ):
             self._write_console(
                 tr(self.lang, "danger_cancelled"), title=tr(self.lang, "danger_title")
@@ -1474,6 +1497,34 @@ class OrganizeGUI(tk.Tk):
             messagebox.showerror(tr(self.lang, "err_save_title"), str(exc))
             return False
 
+    def _raw_tab_has_edits(self) -> bool:
+        """True when the Full YAML tab holds text that differs from the state."""
+        if self.notebook.index(self.notebook.select()) != 1:
+            return False
+        try:
+            parsed = yaml.safe_load(self.txt_raw.get("1.0", tk.END))
+        except yaml.YAMLError:
+            return True
+        return parsed != self.data
+
+    def _commit_editor(self) -> bool:
+        """Push what is on screen (form or raw YAML) into ``self.data``.
+
+        Form fields normally sync on FocusOut, but clicking a toolbar button
+        or closing the window does not move focus, so every entry point that
+        reads ``self.data``/``self.dirty`` must call this first.
+        Creation warnings stay with save, so raw YAML is applied unconfirmed
+        here exactly as ``_save`` does.
+        """
+        current_tab = self.notebook.index(self.notebook.select())
+        if current_tab == 1:
+            if not self._raw_tab_has_edits():
+                return True
+            return self._apply_raw_yaml(confirm=False)
+        if current_tab == 0:
+            return self._sync_form_to_state()
+        return True
+
     def _run_scope_label(self, indices: list[int]) -> str:
         if len(indices) == 1:
             return tr(self.lang, "cmd_scope_rule", name=self._rule_display_name(indices[0]))
@@ -1486,6 +1537,10 @@ class OrganizeGUI(tk.Tk):
         # with no selection they keep the original whole-config behavior.
         if action in ("sim", "run") and self.selected_indices:
             self._run_organize_rules(action, list(self.selected_indices))
+            return
+        # Unsynced form edits would otherwise be ignored and the stale file on
+        # disk checked/run instead of what the user is looking at.
+        if not self._commit_editor():
             return
         if self.dirty:
             if not self._save():
@@ -1511,8 +1566,7 @@ class OrganizeGUI(tk.Tk):
                 )
                 return
 
-        self._running_cmd = True
-        self._set_cmd_buttons_state(tk.DISABLED)
+        self._begin_organize_job()
         self._write_console(tr(self.lang, "cmd_running"), title=tr(self.lang, "cmd_running_title", action=action))
 
         def on_done(result: CommandResult | None, error: BaseException | None) -> None:
@@ -1522,7 +1576,10 @@ class OrganizeGUI(tk.Tk):
                 )
             self._on_organize_done(action, result)
 
-        self._run_in_background(partial(run_organize_command, action, self.config_path), on_done)
+        self._run_in_background(
+            partial(run_organize_command, action, self.config_path, cancel=self._cancel_event),
+            on_done,
+        )
 
     def _run_organize_rules(self, action: str, indices: list[int]) -> None:
         """Check/simulate/run only ``indices`` via a stdin config snapshot.
@@ -1587,8 +1644,7 @@ class OrganizeGUI(tk.Tk):
             messagebox.showerror(tr(self.lang, "err_generic_title"), str(exc))
             return
 
-        self._running_cmd = True
-        self._set_cmd_buttons_state(tk.DISABLED)
+        self._begin_organize_job()
         self._write_console(
             tr(self.lang, "cmd_running"),
             title=f"{tr(self.lang, 'cmd_running_title', action=action)} · {scope}",
@@ -1606,7 +1662,8 @@ class OrganizeGUI(tk.Tk):
             self._on_organize_done(action, result, scope=scope)
 
         self._run_in_background(
-            partial(run_organize_command, action, config_text=payload), on_done
+            partial(run_organize_command, action, config_text=payload, cancel=self._cancel_event),
+            on_done,
         )
 
     def _run_in_background(
@@ -1638,16 +1695,52 @@ class OrganizeGUI(tk.Tk):
                 return
             on_done(value, error)
 
-        threading.Thread(target=worker, daemon=True).start()
+        self._job_thread = threading.Thread(target=worker, daemon=True)
+        self._job_thread.start()
         self.after(BACKGROUND_POLL_MS, poll)
+
+    def _begin_organize_job(self) -> None:
+        self._running_cmd = True
+        self._cancel_event = threading.Event()
+        self._set_cmd_buttons_state(tk.DISABLED)
+        self.btn_stop.configure(state=tk.NORMAL)
+
+    def _stop_organize(self) -> None:
+        """Stop the running organize sim/run (the process is terminated)."""
+        if self._cancel_event is None or self._cancel_event.is_set():
+            return
+        self._cancel_event.set()
+        self.btn_stop.configure(state=tk.DISABLED)
+        self._write_console(tr(self.lang, "cmd_stopping"))
+
+    def _command_output(self, result: Any) -> str:
+        """Console text for a result, with backend error codes translated."""
+        code = getattr(result, "error_code", None)
+        if code == "engine_not_found":
+            return tr(self.lang, "cmd_err_engine_not_found")
+        output = result.combined_output
+        if code in {"timeout", "cancelled"}:
+            # The backend's Korean timeout line is replaced by the translation.
+            lines = [line for line in output.splitlines() if "초과해 중단" not in line]
+            body = "\n".join(lines).strip()
+            note = tr(self.lang, f"cmd_err_{code}")
+            return f"{body}\n\n{note}" if body and body != "(출력 없음)" else note
+        return output
 
     def _on_organize_done(self, action: str, result: Any, scope: str | None = None) -> None:
         self._running_cmd = False
+        self._cancel_event = None
         self._set_cmd_buttons_state(tk.NORMAL)
+        self.btn_stop.configure(state=tk.DISABLED)
         self._refresh_action_labels()
-        status = tr(self.lang, "status_ok") if result.ok else tr(self.lang, "status_err", code=result.returncode)
+        if getattr(result, "error_code", None) == "cancelled":
+            status = tr(self.lang, "status_cancelled")
+        elif result.ok:
+            status = tr(self.lang, "status_ok")
+        else:
+            status = tr(self.lang, "status_err", code=result.returncode)
         suffix = f" · {scope}" if scope else ""
-        self._write_console(result.combined_output, title=f"organize {action}{suffix} — {status}")
+        self._write_console(self._command_output(result), title=f"organize {action}{suffix} — {status}")
 
     def _set_cmd_buttons_state(self, state: str) -> None:
         for btn in (self.btn_save, self.btn_check, self.btn_sim, self.btn_run):
@@ -1690,6 +1783,7 @@ class OrganizeGUI(tk.Tk):
         use_llm = self.var_nl_mode.get().startswith("LLM")
         self._running_cmd = True
         self.btn_nl_go.configure(state=tk.DISABLED)
+        self._set_cmd_buttons_state(tk.DISABLED)
         # Both paths run off the UI thread: the local parser cross-checks with
         # an `organize check` subprocess and the LLM path does network I/O.
         if use_llm:
@@ -1710,6 +1804,7 @@ class OrganizeGUI(tk.Tk):
     def _on_nl_done(self, result: Any, error: Exception | None, error_title: str | None = None) -> None:
         self._running_cmd = False
         self.btn_nl_go.configure(state=tk.NORMAL)
+        self._set_cmd_buttons_state(tk.NORMAL)
         if error is not None:
             error_title = error_title or tr(self.lang, "err_llm_title")
             self._write_console(str(error), title=error_title)
@@ -2076,6 +2171,7 @@ class OrganizeGUI(tk.Tk):
         self.btn_save_as.configure(text=tr(self.lang, "btn_save_as"))
         self.btn_save.configure(text=tr(self.lang, "btn_save"))
         self.btn_check.configure(text=tr(self.lang, "btn_check"))
+        self.btn_stop.configure(text=tr(self.lang, "btn_stop"))
         self._refresh_action_labels()
         self.btn_app_settings.configure(text=tr(self.lang, "btn_app_settings"))
         self._refresh_schedule_button()
@@ -2123,6 +2219,7 @@ class OrganizeGUI(tk.Tk):
         """Re-resolve after the user changes/resets the custom path."""
         self.engine_resolution = resolve_engine()
         self.engine = self.engine_resolution.engine
+        pin_active_engine(self.engine)
 
     def _engine_error_text(self, info: EngineInfo) -> str:
         if info.error is None:
@@ -2177,6 +2274,13 @@ class OrganizeGUI(tk.Tk):
                 ),
             )
 
+    def _schedule_message(self, result: Any) -> str:
+        """Translate a ScheduleActionResult (falls back to its Korean text)."""
+        code = getattr(result, "code", "")
+        if not code:
+            return result.message
+        return tr(self.lang, f"sched_res_{code}", **getattr(result, "params", {}))
+
     def _resync_launchd_engine(self) -> None:
         """Re-register launchd so background jobs use the new absolute path."""
         if not is_launchd_loaded():
@@ -2189,7 +2293,7 @@ class OrganizeGUI(tk.Tk):
         else:
             messagebox.showwarning(
                 tr(self.lang, "settings_engine"),
-                tr(self.lang, "engine_launchd_resync_failed", err=result.message),
+                tr(self.lang, "engine_launchd_resync_failed", err=self._schedule_message(result)),
             )
 
     def _open_app_settings_dialog(self) -> None:
@@ -2507,7 +2611,15 @@ class OrganizeGUI(tk.Tk):
         btns.grid(row=6, column=0, columnspan=2, sticky=tk.EW)
 
         def on_logs() -> None:
-            self._write_console(read_schedule_logs(), title=tr(self.lang, "sched_view_logs"))
+            self._write_console(
+                read_schedule_logs(
+                    stdout_title=tr(self.lang, "sched_log_stdout"),
+                    stderr_title=tr(self.lang, "sched_log_stderr"),
+                    omitted=tr(self.lang, "sched_log_omitted"),
+                    empty=tr(self.lang, "sched_log_empty"),
+                ),
+                title=tr(self.lang, "sched_view_logs"),
+            )
 
         def on_disable() -> None:
             if not messagebox.askyesno(
@@ -2516,7 +2628,7 @@ class OrganizeGUI(tk.Tk):
                 return
             res = uninstall_launchd_schedule()
             self._refresh_schedule_button()
-            self._write_console(res.message, title=tr(self.lang, "sched_disable"))
+            self._write_console(self._schedule_message(res), title=tr(self.lang, "sched_disable"))
             dlg.destroy()
 
         def on_apply() -> None:
@@ -2549,11 +2661,12 @@ class OrganizeGUI(tk.Tk):
             )
             res = install_launchd_schedule(sched, self.config_path)
             self._refresh_schedule_button()
-            self._write_console(res.message, title=tr(self.lang, "sched_title"))
+            message = self._schedule_message(res)
+            self._write_console(message, title=tr(self.lang, "sched_title"))
             if res.ok:
                 dlg.destroy()
             else:
-                messagebox.showerror(tr(self.lang, "err_generic_title"), res.message)
+                messagebox.showerror(tr(self.lang, "err_generic_title"), message)
 
         ttk.Button(btns, text=tr(self.lang, "sched_view_logs"), command=on_logs).pack(side=tk.LEFT)
         ttk.Button(btns, text=tr(self.lang, "sched_disable"), command=on_disable).pack(side=tk.LEFT, padx=(6, 0))
@@ -2561,6 +2674,26 @@ class OrganizeGUI(tk.Tk):
         ttk.Button(btns, text=tr(self.lang, "sched_enable"), command=on_apply).pack(side=tk.RIGHT)
 
     def _on_close(self) -> None:
+        if self._cancel_event is not None and not self._cancel_event.is_set():
+            if not messagebox.askyesno(
+                tr(self.lang, "quit_running_title"),
+                tr(self.lang, "quit_running_body"),
+                icon=messagebox.WARNING,
+                default=messagebox.NO,
+            ):
+                return
+        # Closing the window does not fire FocusOut, so text still being typed
+        # in the form (or raw YAML) must be committed before checking dirty.
+        if not self._commit_editor():
+            if not messagebox.askyesno(
+                tr(self.lang, "quit_invalid_form_title"),
+                tr(self.lang, "quit_invalid_form_body"),
+                icon=messagebox.WARNING,
+                default=messagebox.NO,
+            ):
+                return
+            self.destroy()
+            return
         if self.dirty:
             ans = messagebox.askyesnocancel(
                 tr(self.lang, "confirm_quit_title"), tr(self.lang, "confirm_quit_body")
@@ -2571,8 +2704,20 @@ class OrganizeGUI(tk.Tk):
                 return
         self.destroy()
 
+    def destroy(self) -> None:
+        if getattr(self, "_cancel_event", None) is not None:
+            # Never leave an organize run going after the window is gone.
+            self._cancel_event.set()
+        pin_active_engine(None)
+        super().destroy()
+
 
 def run_gui(config_path: Path) -> int:
     app = OrganizeGUI(config_path=config_path)
     app.mainloop()
+    # destroy() asked a running organize job to stop; give the worker time to
+    # terminate the process instead of orphaning it when the interpreter exits.
+    job = getattr(app, "_job_thread", None)
+    if job is not None and job.is_alive():
+        job.join(timeout=10)
     return 0

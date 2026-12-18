@@ -3,27 +3,43 @@
 from __future__ import annotations
 
 import os
+import secrets
 from pathlib import Path
 
 
 def atomic_write_bytes(path: Path, data: bytes, *, mode: int | None = None) -> None:
     """Write ``data`` to ``path`` atomically.
 
-    The payload goes to a sibling ``<name>.tmp`` file first and then replaces
-    the target with :func:`os.replace`, so readers (launchd, organize, the GUI
-    on next start) never observe a half-written file after a crash.
+    The payload goes to a unique sibling temp file first (``O_EXCL``, so a
+    leftover file from a crash or a concurrent writer is never reused), is
+    flushed to disk, and then replaces the target with :func:`os.replace`.
+    Readers (launchd, organize, the GUI on next start) never observe a
+    half-written or empty file, even after a power loss.
 
-    ``mode`` (e.g. ``0o600`` for files holding API keys) is applied when the
-    temp file is created, so the secret is never briefly world-readable. With
-    ``mode=None`` the usual umask-derived permissions apply.
+    ``mode`` (e.g. ``0o600`` for files holding API keys) is applied to the temp
+    file before any data is written, so a secret is never readable by others,
+    whatever the umask. With ``mode=None`` the usual umask-derived permissions
+    apply.
     """
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp_path = path.with_name(path.name + ".tmp")
-    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+    for _attempt in range(100):
+        tmp_path = path.with_name(f".{path.name}.{secrets.token_hex(6)}.tmp")
+        try:
+            fd = os.open(tmp_path, flags, 0o666 if mode is None else mode)
+            break
+        except FileExistsError:
+            continue
+    else:  # pragma: no cover - 100 random collisions in a row
+        raise FileExistsError(f"could not create a temp file next to {path}")
     try:
-        fd = os.open(tmp_path, flags, 0o666 if mode is None else mode)
+        if mode is not None:
+            # os.open's mode is filtered by the umask; set it exactly.
+            os.fchmod(fd, mode)
         with os.fdopen(fd, "wb") as fp:
             fp.write(data)
+            fp.flush()
+            os.fsync(fp.fileno())
         os.replace(tmp_path, path)
     finally:
         tmp_path.unlink(missing_ok=True)

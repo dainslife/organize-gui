@@ -22,7 +22,7 @@ class AtomicWriteTest(unittest.TestCase):
         target = self.base / "a" / "b" / "file.txt"
         atomic_write_text(target, "안녕")
         self.assertEqual(target.read_text(encoding="utf-8"), "안녕")
-        self.assertFalse(target.with_name("file.txt.tmp").exists())
+        self.assertEqual([p.name for p in target.parent.iterdir()], ["file.txt"])
 
     def test_secret_mode_is_applied(self) -> None:
         target = self.base / "secret.json"
@@ -36,7 +36,7 @@ class AtomicWriteTest(unittest.TestCase):
             with self.assertRaises(OSError):
                 atomic_write_bytes(target, b"new")
         self.assertEqual(target.read_text(encoding="utf-8"), "original")
-        self.assertFalse(target.with_name("keep.txt.tmp").exists())
+        self.assertEqual([p.name for p in self.base.iterdir()], ["keep.txt"])
 
 
 if __name__ == "__main__":

@@ -46,6 +46,12 @@ class LaunchdSchedule:
 class ScheduleActionResult:
     ok: bool
     message: str
+    #: Machine-readable outcome the GUI translates (``installed`` |
+    #: ``engine_not_found`` | ``bootstrap_failed`` | ``uninstalled``);
+    #: ``params`` fills the translated template. ``message`` stays Korean
+    #: for non-GUI callers.
+    code: str = ""
+    params: dict[str, str] = field(default_factory=dict)
 
 
 def extract_rule_locations(config_data: dict[str, Any]) -> list[str]:
@@ -238,6 +244,7 @@ def install_launchd_schedule(
         return ScheduleActionResult(
             ok=False,
             message=ENGINE_NOT_FOUND_MESSAGE,
+            code="engine_not_found",
         )
 
     LOG_STDOUT_PATH.parent.mkdir(parents=True, exist_ok=True)
@@ -254,11 +261,15 @@ def install_launchd_schedule(
         return ScheduleActionResult(
             ok=False,
             message=f"plist는 생성되었으나 launchctl 등록에 실패했습니다: {err}\n파일: {plist_path}",
+            code="bootstrap_failed",
+            params={"err": err, "plist": str(plist_path)},
         )
 
     return ScheduleActionResult(
         ok=True,
         message=f"macOS launchd 자동 실행이 등록되었습니다.\n파일: {plist_path}\n로그: {LOG_STDOUT_PATH}",
+        code="installed",
+        params={"plist": str(plist_path), "log": str(LOG_STDOUT_PATH)},
     )
 
 
@@ -270,18 +281,31 @@ def uninstall_launchd_schedule(
     domain = _gui_domain()
     _launchctl("bootout", f"{domain}/{label}")
     plist_path.unlink(missing_ok=True)
-    return ScheduleActionResult(ok=True, message="macOS launchd 자동 실행을 해제했습니다.")
+    return ScheduleActionResult(
+        ok=True, message="macOS launchd 자동 실행을 해제했습니다.", code="uninstalled"
+    )
 
 
-def read_schedule_logs(max_chars: int = 8000) -> str:
-    """Read recent stdout/stderr logs produced by the launchd job."""
+def read_schedule_logs(
+    max_chars: int = 8000,
+    *,
+    stdout_title: str = "표준 출력 (organize-gui-schedule.log)",
+    stderr_title: str = "오류 출력 (organize-gui-schedule.err.log)",
+    omitted: str = "...(생략)...",
+    empty: str = "아직 기록된 자동 실행 로그가 없습니다.",
+) -> str:
+    """Read recent stdout/stderr logs produced by the launchd job.
+
+    The headings/placeholders are parameters so the GUI can pass translated
+    text; the defaults keep the original Korean output.
+    """
     parts: list[str] = []
-    for title, path in (("표준 출력 (organize-gui-schedule.log)", LOG_STDOUT_PATH), ("오류 출력 (organize-gui-schedule.err.log)", LOG_STDERR_PATH)):
+    for title, path in ((stdout_title, LOG_STDOUT_PATH), (stderr_title, LOG_STDERR_PATH)):
         if path.exists():
             half = max_chars // 2
             text = read_tail(path, half + 1).strip()
             if text:
                 if len(text) > half:
-                    text = "...(생략)...\n" + text[-half:]
+                    text = omitted + "\n" + text[-half:]
                 parts.append(f"=== {title} ===\n{text}")
-    return "\n\n".join(parts) if parts else "아직 기록된 자동 실행 로그가 없습니다."
+    return "\n\n".join(parts) if parts else empty
