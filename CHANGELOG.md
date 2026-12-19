@@ -25,7 +25,7 @@
   - `scripts/update_harness_integrity.py`: 설치된 외부 `organize_harness`(저장소 밖인지 검증)의 해시·버전으로 `organize_gui/harness_manifest.json` 재생성. 하네스 저장소에서 새 태그를 내고 앱의 `pyproject.toml`/CI 핀을 올린 뒤 실행
   - `pyproject.toml` / `MANIFEST.in`: 휠·sdist에는 기능에 필요한 `organize_gui` 런타임 모듈과 `harness_manifest.json`(package-data로 명시)만 포함. `MANIFEST.in`은 sdist에서 `tests/`·`docs/`·`scripts/`·`.github/`·캐시를 제외. `.gitignore`는 `Organize GUI.app/`·`*.dmg`·`dist/`·`시연/`·`.scratch/`·`.superpowers/`·캐시/로컬 환경/비밀·로그·백업을 제외(데모 영상은 추적 해제)
 - **수정 후 필수 검증 절차**
-  1. `python3 -m pip install organize-harness==1.0.0` 후 `python3 -m unittest discover -s tests -v` (하네스는 앱 저장소 밖의 설치된 외부 의존성이어야 함; CI `.github/workflows/test.yml`도 같은 Git 태그를 설치)
+  1. `python3 -m pip install organize-harness==1.0.0` 후 `python3 scripts/run_tests.py` (GUI 테스트를 하나씩 별도 프로세스로 실행 — macOS Tk가 한 프로세스에서 루트를 여러 번 만들고 없애면 충돌하기 때문. 빠른 로컬 확인은 `python3 -m unittest discover -s tests -v`도 가능) (하네스는 앱 저장소 밖의 설치된 외부 의존성이어야 함; CI `.github/workflows/test.yml`도 같은 Git 태그를 설치)
   2. 하네스 새 버전을 낼 때: 별도 저장소 `dainslife/organize-harness`에서 버전 커밋·태그 → 앱 `pyproject.toml`·CI의 Git 태그 핀 갱신 → 새 의존성 설치 → `python3 scripts/update_harness_integrity.py`로 `organize_gui/harness_manifest.json` 갱신 (매니페스트를 갱신하지 않으면 앱이 무결성 오류로 하네스를 거부함)
   3. `python3 scripts/build_app.py` (`Organize GUI.app` 번들 최신화 — `Contents/Resources/app/organize_gui`와 설치된 외부 `organize_harness`가 복사되므로 코드 수정 후 반드시 재빌드; 스크립트는 하네스가 앱 저장소 내부 경로면 실패하며, 번들 하네스 해시도 검증됨)
   4. `plutil -lint "Organize GUI.app/Contents/Info.plist"`
@@ -33,6 +33,9 @@
   6. 하네스 자체 테스트: 별도 저장소에서 `python3 -m unittest discover -s tests -v` (GitHub Actions 포함)
 
 ## [Unreleased]
+
+### Fixed
+- **macOS CI 간헐 실패**: macOS 테스트 잡이 GUI 테스트 도중 `Segmentation fault`/`Bus error`로 절반가량 실패하던 문제 수정. 원인은 한 프로세스에서 `tk.Tk()` 루트를 수십 번 만들고 없애면 macOS Tk(aqua)가 인터프리터를 죽이는 것(앱은 루트를 하나만 만들므로 실제 앱에는 영향 없음). `scripts/run_tests.py`가 Tk GUI 테스트를 하나씩 새 프로세스에서 실행하고(비 GUI 테스트는 한 프로세스), 테스트마다 만들던 디스플레이 확인용 루트를 프로세스당 1회로 줄임(`tests/tk_support.py`). 테스트 삭제·완화 없음. CI는 `claude/**` 브랜치 푸시에서도 실행
 
 ## [0.11.0] - 2026-12-18
 
