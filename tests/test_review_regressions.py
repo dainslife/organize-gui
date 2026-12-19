@@ -30,20 +30,15 @@ try:
 except ImportError:  # pragma: no cover
     tk = None  # type: ignore[assignment]
 
+from tk_support import display_error  # noqa: E402
+
 from organize_gui.config import CommandResult
 from organize_gui.engine import EngineInfo, EngineResolution, EngineSource
 from organize_gui.i18n import tr
 
 
 def _tk_available() -> bool:
-    if tk is None:
-        return False
-    try:
-        probe = tk.Tk()
-        probe.destroy()
-        return True
-    except tk.TclError:
-        return False
+    return display_error() is None
 
 
 # --- backend ------------------------------------------------------------------

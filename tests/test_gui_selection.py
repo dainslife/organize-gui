@@ -21,6 +21,8 @@ try:
 except ImportError:  # pragma: no cover - Python built without Tk
     tk = None  # type: ignore[assignment]
 
+from tk_support import skip_without_display  # noqa: E402
+
 from organize_gui.config import CommandResult
 from organize_gui.engine import EngineResolution
 
@@ -28,11 +30,7 @@ from organize_gui.engine import EngineResolution
 @unittest.skipIf(tk is None, "tkinter not available")
 class GuiSelectionTest(unittest.TestCase):
     def setUp(self) -> None:
-        try:
-            probe = tk.Tk()
-            probe.destroy()
-        except tk.TclError as exc:
-            self.skipTest(f"no display: {exc}")
+        skip_without_display(self)
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
         self.home = Path(self._tmp.name)

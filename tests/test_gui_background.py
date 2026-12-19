@@ -14,6 +14,8 @@ try:
 except ImportError:  # pragma: no cover - e.g. Python built without Tk
     tk = None  # type: ignore[assignment]
 
+from tk_support import skip_without_display  # noqa: E402
+
 
 def _make_app(test: unittest.TestCase, home: Path):
     from organize_gui import gui
@@ -31,11 +33,7 @@ def _make_app(test: unittest.TestCase, home: Path):
 @unittest.skipIf(tk is None, "tkinter not available")
 class BackgroundJobTest(unittest.TestCase):
     def setUp(self) -> None:
-        try:
-            probe = tk.Tk()
-            probe.destroy()
-        except tk.TclError as exc:
-            self.skipTest(f"no display: {exc}")
+        skip_without_display(self)
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
         self.gui, self.app = _make_app(self, Path(self._tmp.name))
