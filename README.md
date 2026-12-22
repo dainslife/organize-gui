@@ -1,12 +1,12 @@
 # organize-gui
 
-[한국어](./README.md) | [English (by Gemini Neon)](./README.en.md) | [日本語 (by Gemini Neon)](./README.ja.md)
+[한국어](https://github.com/dainslife/organize-gui/blob/main/README.md) | [English (by Gemini Neon)](https://github.com/dainslife/organize-gui/blob/main/README.en.md) | [日本語 (by Gemini Neon)](https://github.com/dainslife/organize-gui/blob/main/README.ja.md)
 
 
 macOS의 오픈소스 파일 자동화 CLI 도구인 [**tfeldmann/organize**](https://github.com/tfeldmann/organize) (`organize-tool` v3)에 연동해 사용하는 **경량 네이티브 macOS GUI 확장 앱**입니다.
 
 > **오픈소스 고지 (Upstream Attribution)**
-> `organize-gui`는 [**tfeldmann/organize**](https://github.com/tfeldmann/organize)의 공식 프로젝트가 아닌 **독립적인 동반(companion) GUI 래퍼**입니다. 실제 파일 정리 엔진은 MIT License로 배포되는 `organize-tool`이며, 본 앱은 그 `config.yaml`을 편집·검증·실행·스케줄링할 뿐입니다. 전체 라이선스 고지는 [`THIRD_PARTY_LICENSES`](./THIRD_PARTY_LICENSES)에 포함되어 있습니다.
+> `organize-gui`는 [**tfeldmann/organize**](https://github.com/tfeldmann/organize)의 공식 프로젝트가 아닌 **독립적인 동반(companion) GUI 래퍼**입니다. 실제 파일 정리 엔진은 MIT License로 배포되는 `organize-tool`이며, 본 앱은 그 `config.yaml`을 편집·검증·실행·스케줄링할 뿐입니다. 전체 라이선스 고지는 [`THIRD_PARTY_LICENSES`](https://github.com/dainslife/organize-gui/blob/main/THIRD_PARTY_LICENSES)에 포함되어 있습니다.
 > **한 줄 설치 (Zero-config):** `brew install dainslife/tap/organize-gui` — Homebrew가 검증된 `organize-tool` v3.x(현재 3.4.0 고정) 엔진을 앱 전용 venv에 함께 설치하므로 **별도의 `pip`/`uv` 엔진 설치가 필요 없습니다.**
 
 > **AI 제작 고지**: 이 프로젝트의 코드, 문서, 패키징 스크립트, 아이콘 생성기 전체는 **순전히 AI(Gemini 및 OpenCode 에이전트)로 작성**되었습니다.  
@@ -97,11 +97,11 @@ brew test dainslife/tap/organize-gui
   - [**tfeldmann/organize**](https://github.com/tfeldmann/organize) (`organize-tool`) — MIT License, Copyright (c) Thomas Feldmann
   - [**PyYAML**](https://github.com/yaml/pyyaml) — MIT License
   - **Python Standard Library** — Python Software Foundation License
-- **전체 라이선스 전문**: upstream MIT 라이선스 전문과 저작권 고지는 [`THIRD_PARTY_LICENSES`](./THIRD_PARTY_LICENSES)에 수록되어 있으며, `.app` 번들 내부 `Contents/Resources/THIRD_PARTY_LICENSES`에도 함께 배포됩니다.
-- **본 프로젝트 라이선스**: `organize-gui`는 [MIT License](./LICENSE)로 배포됩니다. 자유롭게 사용·수정·재배포할 수 있으며 전문은 [`LICENSE`](./LICENSE)를 참고하세요.
+- **전체 라이선스 전문**: upstream MIT 라이선스 전문과 저작권 고지는 [`THIRD_PARTY_LICENSES`](https://github.com/dainslife/organize-gui/blob/main/THIRD_PARTY_LICENSES)에 수록되어 있으며, `.app` 번들 내부 `Contents/Resources/THIRD_PARTY_LICENSES`에도 함께 배포됩니다.
+- **본 프로젝트 라이선스**: `organize-gui`는 [MIT License](https://github.com/dainslife/organize-gui/blob/main/LICENSE)로 배포됩니다. 자유롭게 사용·수정·재배포할 수 있으며 전문은 [`LICENSE`](https://github.com/dainslife/organize-gui/blob/main/LICENSE)를 참고하세요.
 - **기여 (Contributing)**: 버그 리포트와 Pull Request를 환영합니다. PR 전에 `python3 -m unittest discover -s tests` 통과를 확인해 주세요. AI 에이전트(Copilot·Claude·Gemini 등)를 활용한 기여도 환영하며, 리뷰는 사람이 수행합니다.
-- **보안 취약점 보고**: 공개 이슈로 올리지 말고 [`SECURITY.md`](./SECURITY.md)의 절차에 따라 비공개로 보고해 주세요.
-- 상세한 버전별 변경 이력과 에이전트 유지보수 가이드는 [`CHANGELOG.md`](./CHANGELOG.md)를 참고하세요.
+- **보안 취약점 보고**: 공개 이슈로 올리지 말고 [`SECURITY.md`](https://github.com/dainslife/organize-gui/blob/main/SECURITY.md)의 절차에 따라 비공개로 보고해 주세요.
+- 상세한 버전별 변경 이력과 에이전트 유지보수 가이드는 [`CHANGELOG.md`](https://github.com/dainslife/organize-gui/blob/main/CHANGELOG.md)를 참고하세요.
 
 ## 후원 (Donate)
 
