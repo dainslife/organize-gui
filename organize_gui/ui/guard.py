@@ -150,7 +150,8 @@ class FatFingerGuardMixin:
             if is_approved(rule, self.approvals):
                 continue
             assessment = assess_rule_risk(rule, home=Path.home())
-            if "python_filter" in assessment.permanent_loss:
+            # Filters and templates are evaluated in simulations too.
+            if {"python_filter", "unsafe_template"} & set(assessment.permanent_loss):
                 hazards.append((rule, assessment))
                 continue
             for action in rule.get("actions") or []:
