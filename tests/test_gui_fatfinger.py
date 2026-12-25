@@ -262,6 +262,21 @@ class FatFingerGuardGuiTest(unittest.TestCase):
         self.assertIn("python", ask.call_args_list[0].args[1])
         fake.assert_called_once()
 
+    def test_simulation_with_unsafe_template_warns_and_can_be_cancelled(self) -> None:
+        self.app.rules[0]["filters"] = [{"extension": "pdf"}]
+        self.app.rules[0]["actions"] = [{"echo": "{path.unlink()}"}]
+        self.app._load_selected_rule_to_form()
+        self.app.dirty = False
+        fake = MagicMock()
+        ask = MagicMock(return_value=False)
+        with (
+            patch.object(self.gui.messagebox, "askyesno", ask),
+            patch.object(self.gui, "run_organize_command", fake),
+        ):
+            self.app._run_organize("sim")
+        self.assertIn(tr("ko", "danger_reason_unsafe_template"), ask.call_args_list[0].args[1])
+        fake.assert_not_called()
+
     def test_plain_delete_simulation_does_not_warn(self) -> None:
         self.app.rules[0]["actions"] = ["delete"]
         self.app._load_selected_rule_to_form()

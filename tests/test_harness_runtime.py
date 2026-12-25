@@ -78,7 +78,7 @@ class BuiltinIntegrityTest(unittest.TestCase):
         self.assertEqual(manifest["sha256"], compute_harness_digest(PACKAGE_SRC))
         harness = load_harness(HarnessSettings())
         self.assertEqual(harness.kind, "builtin")
-        self.assertEqual(harness.version, "1.0.0")
+        self.assertEqual(harness.version, "1.0.1")
         self.assertIn("FILE TYPE CATEGORIES", harness.system_prompt)
         self.assertEqual(harness.max_reply_chars, 32000)
         rule, warnings, errors = harness.sanitize_and_validate_rule(SAFE_LLM_YAML)

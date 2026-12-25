@@ -14,7 +14,7 @@ dependencies = [
     # https://github.com/dainslife/organize-harness (PyPI: organize-harness).
     # Exact version pin; the app also verifies the installed package against
     # harness_manifest.json (SHA-256) and fails closed on mismatch.
-    "organize-harness==1.0.0",
+    "organize-harness==1.0.1",
 ]
 
 [project.optional-dependencies]

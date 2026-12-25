@@ -130,7 +130,7 @@ def _find_builtin_package_dir() -> Path:
     if spec is None or not spec.origin:
         raise HarnessLoadError(
             "외부 하네스 의존성(organize-harness)을 찾을 수 없습니다. "
-            "`pip install organize-harness==1.0.0`으로 설치하거나 앱을 재빌드해 주세요."
+            "`pip install organize-harness==1.0.1`으로 설치하거나 앱을 재빌드해 주세요."
         )
     return Path(spec.origin).resolve().parent
 
